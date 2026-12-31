@@ -1,0 +1,102 @@
+package org.jellyfin.androidtv.data.repository
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
+
+// Never propagate transport exceptions (including request URLs) or remote error bodies.
+internal inline fun safeMetadata(fetch: () -> ResultList): ResultList = try {
+	fetch()
+} catch (e: CancellationException) {
+	throw e
+} catch (_: Exception) {
+	ResultList(problem = Problem.FAILURE)
+}
+
+internal class Tmdb {
+	private val client by lazy {
+		OkHttpClient.Builder()
+			.followRedirects(false)
+			.followSslRedirects(false)
+			.retryOnConnectionFailure(false)
+			.build()
+	}
+	private val slots = Semaphore(4)
+
+	suspend fun load(items: List<Recommendation>, key: String) = enrichAll(items) { request(it, key) }
+
+	internal suspend fun enrichAll(
+		items: List<Recommendation>,
+		fetch: suspend (Recommendation) -> ResultList,
+	): ResultList = coroutineScope {
+		val stop = AtomicReference<Problem?>()
+		val failure = AtomicReference<Problem?>()
+		val results = items.map { item ->
+			async {
+				slots.withPermit {
+					if (stop.get() != null) return@withPermit item
+					val result = safeMetadata { fetch(item) }
+					when (result.problem) {
+						Problem.KEY -> stop.set(Problem.KEY)
+						Problem.LIMITED -> stop.compareAndSet(null, Problem.LIMITED)
+						Problem.FAILURE -> failure.set(Problem.FAILURE)
+						else -> Unit
+					}
+					result.items.firstOrNull() ?: item
+				}
+			}
+		}.awaitAll()
+		ResultList(results.filter { it.title.isNotBlank() }, stop.get() ?: failure.get())
+	}
+
+	private suspend fun request(item: Recommendation, key: String) = suspendCancellableCoroutine { continuation ->
+		val path = if (item.series) "tv" else "movie"
+		val url = HttpUrl.Builder().scheme("https").host("api.themoviedb.org")
+			.addPathSegments("3/$path/${item.tmdb}").addQueryParameter("append_to_response", "videos")
+		val request = Request.Builder()
+		if (key.startsWith("eyJ") && key.contains('.')) request.header("Authorization", "Bearer $key")
+		else url.addQueryParameter("api_key", key)
+		val call = client.newCall(request.url(url.build()).build())
+		continuation.invokeOnCancellation { call.cancel() }
+		call.enqueue(object : Callback {
+			override fun onFailure(call: Call, e: IOException) {
+				continuation.resume(ResultList(problem = Problem.FAILURE))
+			}
+
+			override fun onResponse(call: Call, response: Response) {
+				continuation.resume(safeMetadata {
+					response.use {
+						metadataResponse(item, key, it.code) { it.body!!.string() }
+					}
+				})
+			}
+		})
+	}
+}
+
+internal fun metadataResponse(item: Recommendation, key: String, status: Int, body: () -> String): ResultList =
+	when (status) {
+		401 -> ResultList(problem = Problem.KEY)
+		// Removed titles stay missing, treating them as a failure would prevent the result from being cached
+		404 -> ResultList(listOf(item))
+		429 -> ResultList(problem = Problem.LIMITED)
+		200 -> safeMetadata {
+			val text = body()
+			require(!text.contains(key))
+			ResultList(listOf(item.enrich(text)))
+		}
+		else -> ResultList(problem = Problem.FAILURE)
+	}

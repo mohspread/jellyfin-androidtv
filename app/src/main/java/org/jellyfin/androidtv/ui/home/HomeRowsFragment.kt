@@ -61,6 +61,9 @@ import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
 
 class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyListener {
+	private val repository by inject<org.jellyfin.androidtv.data.repository.RecommendationRepository>()
+	private val loader by inject<coil3.ImageLoader>()
+	private var recommendations: RecommendationsHomeFragmentRow? = null
 	private val api by inject<ApiClient>()
 	private val backgroundService by inject<BackgroundService>()
 	private val playbackManager by inject<PlaybackManager>()
@@ -131,7 +134,11 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				// Add rows in order
 				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
 				nowPlaying.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
-				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
+				var libraryRow: Row? = null
+				for (row in rows) {
+					row.addToRowsAdapter(requireContext(), cardPresenter, adapter as MutableObjectAdapter<Row>)
+					if (row is HomeFragmentViewsRow) libraryRow = adapter[adapter.size() - 1] as? Row
+				}
 
 				// Wire up Live TV sibling rows so the On Now row removes the buttons row when empty
 				@Suppress("UNCHECKED_CAST")
@@ -143,6 +150,12 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 						val previousRow = rowsAdapter.get(i - 1)
 						if (previousRow != null) itemAdapter.setSiblingRow(previousRow)
 					}
+				}
+
+				recommendations = RecommendationsHomeFragmentRow(
+					this@HomeRowsFragment, repository, userPreferences, navigationRepository, loader, libraryRow,
+				) { it === notificationsRow.listRow || it === nowPlaying.row }.also {
+					it.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
 				}
 			}
 		}
@@ -220,10 +233,12 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		lifecycleScope.launch(Dispatchers.IO) {
 			if (delayed) delay(1.5.seconds)
 
-			repeat(adapter.size()) { i ->
-				val rowAdapter = (adapter[i] as? ListRow)?.adapter as? ItemRowAdapter
-				if (force) rowAdapter?.Retrieve()
-				else rowAdapter?.ReRetrieveIfNeeded()
+			val adapters = withContext(Dispatchers.Main) {
+				(0 until adapter.size()).mapNotNull { (adapter[it] as? ListRow)?.adapter as? ItemRowAdapter }
+			}
+			for (rowAdapter in adapters) {
+				if (force) rowAdapter.Retrieve()
+				else rowAdapter.ReRetrieveIfNeeded()
 			}
 		}
 	}
@@ -249,6 +264,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			rowViewHolder: RowPresenter.ViewHolder?,
 			row: Row?,
 		) {
+			recommendations?.click(item)
 			if (item is GridButton) {
 				when (item.id) {
 					LiveTvOption.LIVE_TV_GUIDE_OPTION_ID -> navigationRepository.navigate(Destinations.liveTvGuide)

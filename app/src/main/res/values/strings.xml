@@ -711,4 +711,19 @@
     <string name="trakt_rating_missing">The Trakt plugin is missing from your server.</string>
     <string name="trakt_rating_unlinked">No linked Trakt account or matching movie found.</string>
     <string name="trakt_rating_failed">Couldn’t save your rating. Try again or skip.</string>
+    <string name="show_recommendations">Show recommendations</string>
+    <string name="recommendations">Recommended for you</string>
+    <string name="tmdb_key">TMDB API key</string>
+    <string name="tmdb_hint">Enter a new API key or read token. Save an empty field to clear it.</string>
+    <string name="tmdb_set">Set</string>
+    <string name="tmdb_unset">Not set</string>
+    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="tmdb_required">Enter a valid TMDB API key in Home settings.</string>
+    <string name="trakt_required">Install the Trakt plugin on your server.</string>
+    <string name="trakt_link">Link your Trakt account on your server.</string>
+    <string name="rec_available">In library</string>
+    <string name="rec_missing">Not in library</string>
+    <string name="rec_unknown">Library status unknown</string>
+    <string name="rec_back">Back</string>
+    <string name="rec_no_player">No app can play this trailer.</string>
 </resources>

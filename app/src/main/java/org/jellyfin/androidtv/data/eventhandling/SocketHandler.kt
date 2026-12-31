@@ -53,6 +53,7 @@ class SocketHandler(
 	private val navigationRepository: NavigationRepository,
 	private val audioManager: AudioManager,
 	private val playbackHelper: PlaybackHelper,
+	private val recommendations: org.jellyfin.androidtv.data.repository.RecommendationRepository,
 	private val lifecycle: Lifecycle,
 ) {
 	init {
@@ -98,7 +99,10 @@ class SocketHandler(
 	private fun subscribe(coroutineScope: CoroutineScope) = api.webSocket.apply {
 		// Library
 		subscribe<LibraryChangedMessage>()
-			.onEach { message -> message.data?.let(::onLibraryChanged) }
+			.onEach { message ->
+				recommendations.libraryChanged()
+				message.data?.let(::onLibraryChanged)
+			}
 			.launchIn(coroutineScope)
 
 		// Media playback

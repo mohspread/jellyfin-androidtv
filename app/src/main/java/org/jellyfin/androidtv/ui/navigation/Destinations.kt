@@ -83,6 +83,15 @@ object Destinations {
 		}
 
 	// Item details
+	internal fun recommendation(server: UUID, user: UUID, series: Boolean, id: Int, known: Boolean) =
+		fragmentDestination<org.jellyfin.androidtv.ui.home.RecommendationDetailsFragment> {
+			putString("server", server.toString())
+			putString("user", user.toString())
+			putBoolean("series", series)
+			putInt("tmdb", id)
+			putBoolean("known", known)
+		}
+
 	fun itemDetails(item: UUID) = fragmentDestination<FullDetailsFragment> {
 		putString("ItemId", item.toString())
 	}

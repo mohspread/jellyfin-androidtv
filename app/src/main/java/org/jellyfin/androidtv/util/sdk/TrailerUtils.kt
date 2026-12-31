@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.androidtv.data.repository.youtubeId
 
 object TrailerUtils {
 	private const val YOUTUBE_HOST = "youtube.com"
@@ -28,14 +29,17 @@ object TrailerUtils {
 	@JvmStatic
 	fun getExternalTrailerIntent(context: Context, item: BaseItemDto): Intent? = item.remoteTrailers.orEmpty()
 		.mapNotNull { it.url?.let(::getExternalTrailerIntent) }
-		.firstOrNull {
-			val component = it.resolveActivity(context.packageManager)
+		.firstOrNull { hasHandler(context, it) }
 
-			// Check if there is an activity to handle the intent
-			// exclude the FrameworkPackageStubs module, which only displays a message
-			// that there is no app to open the intent
-			component != null && component.packageName != FRAMEWORK_STUB_PACKAGE
-		}
+	fun youtubeIntent(context: Context, id: String): Intent? {
+		if (!id.matches(youtubeId)) return null
+		return getExternalTrailerIntent("$YOUTUBE_URL$id").takeIf { hasHandler(context, it) }
+	}
+
+	private fun hasHandler(context: Context, intent: Intent): Boolean {
+		val component = intent.resolveActivity(context.packageManager)
+		return component != null && component.packageName != FRAMEWORK_STUB_PACKAGE
+	}
 
 	@JvmStatic
 	fun hasPlayableTrailers(context: Context, item: BaseItemDto): Boolean {

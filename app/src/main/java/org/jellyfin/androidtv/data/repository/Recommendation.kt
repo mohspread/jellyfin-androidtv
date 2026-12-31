@@ -1,0 +1,105 @@
+package org.jellyfin.androidtv.data.repository
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import java.util.UUID
+
+@Serializable
+internal data class Recommendation(
+	val series: Boolean,
+	val tmdb: Int,
+	val title: String = "",
+	val year: Int? = null,
+	val imdb: String? = null,
+	val tvdb: Int? = null,
+	val poster: String? = null,
+	val backdrop: String? = null,
+	val overview: String? = null,
+	val trailer: String? = null,
+)
+
+internal enum class Problem { KEY, PLUGIN, LINK, FAILURE, LIMITED }
+internal data class ResultList(val items: List<Recommendation> = emptyList(), val problem: Problem? = null)
+
+private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+private fun JsonObject.number(name: String) = text(name)?.toIntOrNull()?.takeIf { it > 0 }
+
+internal fun parseTrakt(series: Boolean, status: Int, body: String?): ResultList = when {
+	status == 404 -> ResultList(problem = Problem.PLUGIN)
+	status !in 200..299 -> ResultList(problem = Problem.FAILURE)
+	status == 204 || body.isNullOrBlank() || body.trim() == "null" -> ResultList(problem = Problem.LINK)
+	else -> try {
+		ResultList(Json.parseToJsonElement(body).jsonArray.mapNotNull {
+			val entry = it as? JsonObject ?: return@mapNotNull null
+			val ids = entry["ids"] as? JsonObject ?: return@mapNotNull null
+			Recommendation(
+				series, ids.number("tmdb") ?: return@mapNotNull null,
+				entry.text("title").orEmpty(), entry.number("year"), ids.text("imdb"), ids.number("tvdb")
+			)
+		})
+	} catch (_: IllegalArgumentException) {
+		ResultList(problem = Problem.FAILURE)
+	}
+}
+
+internal fun interleave(movies: List<Recommendation>, shows: List<Recommendation>) = sequence {
+	for (i in 0 until maxOf(movies.size, shows.size)) {
+		movies.getOrNull(i)?.let { yield(it) }
+		shows.getOrNull(i)?.let { yield(it) }
+	}
+}.distinctBy { it.series to it.tmdb }.take(20).toList()
+
+internal val youtubeId = Regex("[A-Za-z0-9_-]{11}")
+private val imagePath = Regex("/[A-Za-z0-9_-]+\\.(jpg|png|webp)")
+
+internal fun Recommendation.enrich(body: String): Recommendation {
+	val data = Json.parseToJsonElement(body).jsonObject
+	val videos = (data["videos"] as? JsonObject)?.get("results") as? JsonArray
+	val trailer = videos?.filterIsInstance<JsonObject>()?.filter {
+		it.text("site") == "YouTube" && it.text("key")?.matches(youtubeId) == true &&
+			it.text("type") in listOf("Trailer", "Teaser")
+	}?.minByOrNull {
+		when {
+			it.text("type") == "Teaser" -> 2
+			it.text("official") == "true" -> 0
+			else -> 1
+		}
+	}
+	return copy(
+		title = data.text(if (series) "name" else "title") ?: title,
+		year = year ?: data.text(if (series) "first_air_date" else "release_date")?.take(4)?.toIntOrNull(),
+		poster = data.text("poster_path")?.takeIf(imagePath::matches),
+		backdrop = data.text("backdrop_path")?.takeIf(imagePath::matches),
+		overview = data.text("overview"),
+		trailer = trailer?.text("key"),
+	)
+}
+
+internal class LibraryIndex {
+	private val ids = HashMap<String, UUID>()
+
+	fun add(series: Boolean, item: UUID, providers: Map<String, String?>) {
+		for ((provider, value) in providers) {
+			if (value.isNullOrBlank()) continue
+			val name = provider.lowercase()
+			if (name == "tmdb" || name == "imdb" || (series && name == "tvdb")) {
+				ids["$series:$name:$value"] = item
+			}
+		}
+	}
+
+	fun find(item: Recommendation): UUID? = with(item) {
+		ids["$series:tmdb:$tmdb"] ?: imdb?.let { ids["$series:imdb:$it"] }
+			?: tvdb?.takeIf { series }?.let { ids["true:tvdb:$it"] }
+	}
+}
+
+internal data class Match(val id: UUID?)
+internal fun LibraryIndex?.match(item: Recommendation) = this?.let { Match(it.find(item)) }
+
+@Serializable
+internal data class RecommendationCache(val time: Long, val items: List<Recommendation>) {
+	fun fresh(now: Long) = now - time in 0 until 12 * 60 * 60 * 1000L
+}
+
+internal fun cacheName(server: UUID, user: UUID, revision: String) = "recommendations-$server-$user-$revision.json"

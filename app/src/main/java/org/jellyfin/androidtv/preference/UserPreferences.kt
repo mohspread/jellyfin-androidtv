@@ -1,6 +1,10 @@
 package org.jellyfin.androidtv.preference
 
 import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.preference.PreferenceManager
 import org.jellyfin.androidtv.preference.UserPreferences.Companion.screensaverInAppEnabled
 import org.jellyfin.androidtv.preference.constant.AVCLevel
@@ -38,6 +42,16 @@ import kotlin.time.Duration.Companion.minutes
 class UserPreferences(context: Context) : SharedPreferenceStore(
 	sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
 ) {
+	// The settings dialog can change this while the home fragment remains started.
+	internal val recommendationsEnabled = callbackFlow {
+		val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+			if (key == null || key == showRecommendations.key) trySend(get(showRecommendations))
+		}
+		sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
+		trySend(get(showRecommendations))
+		awaitClose { sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+	}.distinctUntilChanged()
+
 	companion object {
 		/* Display */
 		/**
@@ -61,6 +75,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var mediaQueuingEnabled = booleanPreference("pref_enable_tv_queuing", true)
 
+		var showRecommendations = booleanPreference("show_recommendations", true)
 		var traktRatingPromptEnabled = booleanPreference("trakt_rating_prompt_enabled", true)
 
 		/**
