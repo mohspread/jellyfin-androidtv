@@ -701,4 +701,14 @@
     <string name="eac3_atmos">DD+ Atmos</string>
     <string name="truehd_atmos">TrueHD Atmos</string>
     <string name="more">More</string>
+    <string name="trakt_rating_setting">Rate movies on Trakt</string>
+    <string name="trakt_rating_description">Ask for a rating after a movie. Requires the Trakt plugin on your server.</string>
+    <string name="trakt_rating_heading">How was it?</string>
+    <string name="trakt_rating_star">Rate %1$d out of 10</string>
+    <string name="trakt_rating_value">%1$d/10</string>
+    <string name="trakt_rating_saved">Rating saved</string>
+    <string name="trakt_rating_saving">Saving rating…</string>
+    <string name="trakt_rating_missing">The Trakt plugin is missing from your server.</string>
+    <string name="trakt_rating_unlinked">No linked Trakt account or matching movie found.</string>
+    <string name="trakt_rating_failed">Couldn’t save your rating. Try again or skip.</string>
 </resources>

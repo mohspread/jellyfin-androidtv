@@ -60,6 +60,7 @@ import org.jellyfin.androidtv.ui.livetv.TvManager;
 import org.jellyfin.androidtv.ui.navigation.Destinations;
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository;
 import org.jellyfin.androidtv.ui.playback.overlay.LeanbackOverlayFragment;
+import org.jellyfin.androidtv.ui.playback.rating.RatingFollowUp;
 import org.jellyfin.androidtv.ui.presentation.CardPresenter;
 import org.jellyfin.androidtv.ui.presentation.ChannelCardPresenter;
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter;
@@ -399,7 +400,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             } else if (mGuideVisible) {
                 hideGuide();
             } else {
-                closePlayer();
+                exitPlayback();
             }
         }
     };
@@ -499,7 +500,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 }
 
                 if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
-                    closePlayer();
+                    exitPlayback();
                     return true;
                 }
 
@@ -1309,6 +1310,18 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             mPopupRowAdapter.add(mChapterRow);
             return null;
         });
+    }
+
+    private void exitPlayback() {
+        if (navigating) return;
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        if (controller == null || controller.getFragment() != this || !controller.promptOnExit()) closePlayer();
+    }
+
+    public void showRating(UUID id, RatingFollowUp followUp, UUID nextId) {
+        if (navigating) return;
+        navigating = true;
+        navigationRepository.getValue().navigate(Destinations.INSTANCE.rateMovie(id, followUp, nextId), true);
     }
 
     public void closePlayer() {

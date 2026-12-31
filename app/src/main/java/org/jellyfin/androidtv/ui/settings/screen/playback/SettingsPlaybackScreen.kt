@@ -19,6 +19,7 @@ import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.LocalShapes
 import org.jellyfin.androidtv.ui.base.Text
+import org.jellyfin.androidtv.ui.base.form.Checkbox
 import org.jellyfin.androidtv.ui.base.list.ListButton
 import org.jellyfin.androidtv.ui.base.list.ListSection
 import org.jellyfin.androidtv.ui.navigation.LocalRouter
@@ -80,6 +81,18 @@ fun SettingsPlaybackScreen() {
 				headingContent = { Text(stringResource(R.string.pref_playback_next_up)) },
 				onClick = { router.push(Routes.PLAYBACK_NEXT_UP) },
 				modifier = Modifier.focusKey(Routes.PLAYBACK_NEXT_UP)
+			)
+		}
+
+		item {
+			var enabled by rememberPreference(userPreferences, UserPreferences.traktRatingPromptEnabled)
+			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
+				headingContent = { Text(stringResource(R.string.trakt_rating_setting)) },
+				captionContent = { Text(stringResource(R.string.trakt_rating_description)) },
+				trailingContent = { Checkbox(checked = enabled) },
+				onClick = { enabled = !enabled },
+				modifier = Modifier.focusKey("trakt_rating_prompt_enabled")
 			)
 		}
 

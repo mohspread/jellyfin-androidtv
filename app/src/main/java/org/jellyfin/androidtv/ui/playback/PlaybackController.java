@@ -25,6 +25,8 @@ import org.jellyfin.androidtv.preference.constant.StillWatchingBehavior;
 import org.jellyfin.androidtv.preference.constant.ZoomMode;
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel;
 import org.jellyfin.androidtv.ui.livetv.TvManager;
+import org.jellyfin.androidtv.ui.playback.rating.MovieRatingKt;
+import org.jellyfin.androidtv.ui.playback.rating.RatingFollowUp;
 import org.jellyfin.androidtv.util.TimeUtils;
 import org.jellyfin.androidtv.util.Utils;
 import org.jellyfin.androidtv.util.apiclient.ReportingHelper;
@@ -1187,6 +1189,21 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         });
     }
 
+    private boolean shouldRate(BaseItemDto item, boolean completed) {
+        return item != null && mFragment != null && MovieRatingKt.shouldRateMovie(
+                userPreferences.getValue().get(UserPreferences.Companion.getTraktRatingPromptEnabled()),
+                item.getType(), completed, completed ? 0 : getCurrentPosition(), completed ? 0 : getDuration());
+    }
+
+    boolean promptOnExit() {
+        refreshCurrentPosition();
+        BaseItemDto item = getCurrentlyPlayingItem();
+        if (!shouldRate(item, false)) return false;
+        mFragment.showRating(item.getId(), RatingFollowUp.CLOSE, null);
+        endPlayback();
+        return true;
+    }
+
     private void itemComplete() {
         interactionTracker.onEpisodeWatched();
         stop();
@@ -1194,21 +1211,29 @@ public class PlaybackController implements PlaybackControllerNotifiable {
 
         BaseItemDto nextItem = getNextItem();
         BaseItemDto curItem = getCurrentlyPlayingItem();
+        boolean rate = shouldRate(curItem, true);
         if (nextItem == null || curItem == null) {
-            endPlayback(true);
+            if (rate) mFragment.showRating(curItem.getId(), RatingFollowUp.CLOSE, null);
+            endPlayback(!rate);
             return;
         }
 
         Timber.i("Moving to next queue item. Index: %s", (mCurrentIndex + 1));
         boolean stillWatchingEnabled = userPreferences.getValue().get(UserPreferences.Companion.getStillWatchingBehavior()) != StillWatchingBehavior.DISABLED;
         boolean nextUpEnabled = userPreferences.getValue().get(UserPreferences.Companion.getNextUpBehavior()) != NextUpBehavior.DISABLED;
-        if ((stillWatchingEnabled || nextUpEnabled) && curItem.getType() != BaseItemKind.TRAILER) {
+        if ((rate || stillWatchingEnabled || nextUpEnabled) && curItem.getType() != BaseItemKind.TRAILER) {
             mCurrentIndex++;
             videoQueueManager.getValue().setCurrentMediaPosition(mCurrentIndex);
             spinnerOff = false;
 
             if (mFragment != null) {
-                if (stillWatchingEnabled && interactionTracker.getShowStillWatching()) {
+                boolean stillWatching = stillWatchingEnabled && interactionTracker.getShowStillWatching();
+                if (rate) {
+                    RatingFollowUp followUp = RatingFollowUp.PLAY_NEXT;
+                    if (stillWatching) followUp = RatingFollowUp.STILL_WATCHING;
+                    else if (nextUpEnabled) followUp = RatingFollowUp.NEXT_UP;
+                    mFragment.showRating(curItem.getId(), followUp, nextItem.getId());
+                } else if (stillWatching) {
                     // Show "Still Watching" fragment
                     mFragment.showStillWatching(nextItem.getId());
                 } else if (nextUpEnabled) {

@@ -61,6 +61,8 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var mediaQueuingEnabled = booleanPreference("pref_enable_tv_queuing", true)
 
+		var traktRatingPromptEnabled = booleanPreference("trakt_rating_prompt_enabled", true)
+
 		/**
 		 * Enable the next up screen or not
 		 */

@@ -19,6 +19,8 @@ import org.jellyfin.androidtv.ui.livetv.LiveTvGuideFragment
 import org.jellyfin.androidtv.ui.playback.AudioNowPlayingFragment
 import org.jellyfin.androidtv.ui.playback.CustomPlaybackOverlayFragment
 import org.jellyfin.androidtv.ui.playback.nextup.NextUpFragment
+import org.jellyfin.androidtv.ui.playback.rating.MovieRatingFragment
+import org.jellyfin.androidtv.ui.playback.rating.RatingFollowUp
 import org.jellyfin.androidtv.ui.playback.stillwatching.StillWatchingFragment
 import org.jellyfin.androidtv.ui.player.photo.PhotoPlayerFragment
 import org.jellyfin.androidtv.ui.player.video.VideoPlayerFragment
@@ -141,6 +143,12 @@ object Destinations {
 
 	fun nextUp(item: UUID) = fragmentDestination<NextUpFragment> {
 		putString(NextUpFragment.ARGUMENT_ITEM_ID, item.toString())
+	}
+
+	fun rateMovie(item: UUID, followUp: RatingFollowUp, nextItem: UUID?) = fragmentDestination<MovieRatingFragment> {
+		putString(MovieRatingFragment.ITEM, item.toString())
+		putString(MovieRatingFragment.FOLLOW_UP, followUp.name)
+		putString(MovieRatingFragment.NEXT_ITEM, nextItem?.toString())
 	}
 
 	fun stillWatching(item: UUID) = fragmentDestination<StillWatchingFragment> {
