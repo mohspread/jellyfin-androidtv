@@ -87,6 +87,26 @@ android {
 
 			buildConfigField("boolean", "DEVELOPMENT", (defaultConfig.versionCode!! < 100).toString())
 		}
+
+		// Optimized like release, but installable next to the official app and as an update to the debug build
+		create("personal") {
+			initWith(getByName("release"))
+			matchingFallbacks += "release"
+			applicationIdSuffix = ".debug"
+
+			// Set package names used in various XML files
+			resValue("string", "app_id", namespace + applicationIdSuffix)
+			resValue("string", "app_search_suggest_authority", "${namespace + applicationIdSuffix}.content")
+			resValue("string", "app_search_suggest_intent_data", "content://${namespace + applicationIdSuffix}.content/intent")
+
+			// Set flavored application name
+			resValue("string", "app_name", "Jellyfin Trakt")
+
+			signingConfig = signingConfigs.getByName("debug")
+
+			// TV devices use ARM, leave out the x86 libraries to reduce size
+			ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+		}
 	}
 
 	lint {
