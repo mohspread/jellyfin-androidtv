@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.ui.presentation
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.FrameLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -66,8 +67,7 @@ class CardPresenter(
 	constructor() : this(true)
 
 	override fun onCreateViewHolder(parent: ViewGroup): ViewHolder {
-		val view = ComposeView(parent.context).apply {
-			setParentCompositionContext(parent.findViewTreeCompositionContext())
+		val view = FrameLayout(parent.context).apply {
 			setViewTreeLifecycleOwner(parent.findViewTreeLifecycleOwner())
 			setViewTreeSavedStateRegistryOwner(parent.findViewTreeSavedStateRegistryOwner())
 			isFocusable = true
@@ -94,12 +94,20 @@ class CardPresenter(
 		viewHolder.unbind()
 	}
 
-	private inner class CardViewHolder(composeView: ComposeView) : ViewHolder(composeView) {
+	private inner class CardViewHolder(private val host: FrameLayout) : ViewHolder(host) {
+		private var native: NativeCard? = null
 		private val _item = MutableStateFlow<BaseRowItem?>(null)
 		private val _focused = MutableStateFlow(false)
 
 		init {
-			composeView.setContent {
+			host.onFocusChangeListener = { _, focused ->
+				native?.marquee(focused) ?: run { _focused.value = focused }
+			}
+		}
+
+		private fun createCompose() = ComposeView(host.context).apply {
+			setParentCompositionContext(host.findViewTreeCompositionContext())
+			setContent {
 				val item by _item.collectAsState()
 				val focused by _focused.collectAsState()
 
@@ -112,24 +120,34 @@ class CardPresenter(
 					uniformAspect = uniformAspect,
 				)
 			}
-
-			_focused.value = view.isFocused
-			composeView.onFocusChangeListener = { _, focused -> _focused.value = focused }
 		}
 
 		fun bind(item: BaseRowItem) {
+			val useNative = nativeCard(item.baseRowType, item.baseItem?.type)
+			if (host.childCount == 0 || useNative != (native != null)) {
+				unbind()
+				host.removeAllViews()
+				native = if (useNative) NativeCard(host.context) else null
+				host.addView(native ?: createCompose(), ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+			}
+			native?.let {
+				it.bind(item, this@CardPresenter)
+				it.marquee(host.isFocused)
+				return
+			}
 			_item.value = item
 			_focused.value = view.isFocused
 		}
 
 		fun unbind() {
+			native?.clear()
 			_item.value = null
 			_focused.value = false
 		}
 	}
 }
 
-private data class BaseRowItemDisplayConfig(
+internal data class BaseRowItemDisplayConfig(
 	val image: JellyfinImage?,
 	val iconRes: Int,
 	val aspectRatio: Float,
@@ -137,7 +155,7 @@ private data class BaseRowItemDisplayConfig(
 	val scaleType: ImageView.ScaleType? = null,
 )
 
-private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Boolean): BaseRowItemDisplayConfig = when (baseRowType) {
+internal fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Boolean): BaseRowItemDisplayConfig = when (baseRowType) {
 	BaseRowType.BaseItem -> {
 		val preferSeriesPoster = this is BaseItemDtoBaseRowItem && preferSeriesPoster
 		val primaryAspectRatio = baseItem?.primaryImageAspectRatio?.toFloat()
@@ -276,6 +294,16 @@ private fun BaseRowItem.getDisplayConfig(imageType: ImageType, uniformAspect: Bo
 	)
 }
 
+internal fun BaseRowItemDisplayConfig.ratio() = aspectRatio.takeIf { it >= 0.1f }
+	?: image?.aspectRatio?.takeIf { it >= 0.1f } ?: 1f
+
+internal fun BaseRowItem.cardSize(staticHeight: Int, aspectRatio: Float) =
+	when (this.staticHeight) {
+		true -> DpSize(staticHeight.dp * aspectRatio, staticHeight.dp)
+		false if (aspectRatio > 1f) -> DpSize(130.dp * aspectRatio, 130.dp)
+		else -> DpSize(150.dp * aspectRatio, 150.dp)
+	}
+
 @Composable
 @Stable
 private fun CardViewHolderContent(
@@ -295,14 +323,8 @@ private fun CardViewHolderContent(
 	if (item == null || displayConfig == null) return
 
 	val image = displayConfig.image
-	val aspectRatio = displayConfig.aspectRatio.takeIf { it >= 0.1f }
-		?: image?.aspectRatio?.takeIf { it >= 0.1f } ?: 1f
-
-	val size = when (item.staticHeight) {
-		true -> DpSize(staticHeight.dp * aspectRatio, staticHeight.dp)
-		false if (aspectRatio > 1f) -> DpSize(130.dp * aspectRatio, 130.dp)
-		else -> DpSize(150.dp * aspectRatio, 150.dp)
-	}
+	val aspectRatio = displayConfig.ratio()
+	val size = item.cardSize(staticHeight, aspectRatio)
 
 	val usePreview = displayConfig.overrideShowInfo ?: showInfo
 

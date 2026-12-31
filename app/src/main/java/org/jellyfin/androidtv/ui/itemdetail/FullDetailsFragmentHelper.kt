@@ -12,12 +12,13 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemRepository
+import org.jellyfin.androidtv.ui.TrailerActivity
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.util.TimeUtils
 import org.jellyfin.androidtv.util.apiclient.getSeriesOverview
 import org.jellyfin.androidtv.util.popupMenu
-import org.jellyfin.androidtv.util.sdk.TrailerUtils.getExternalTrailerIntent
+import org.jellyfin.androidtv.util.sdk.TrailerUtils
 import org.jellyfin.androidtv.util.sdk.compat.canResume
 import org.jellyfin.androidtv.util.sdk.compat.copyWithUserData
 import org.jellyfin.androidtv.util.showIfNotEmpty
@@ -159,7 +160,11 @@ fun FullDetailsFragment.playTrailers() {
 
 	// External trailer
 	if (localTrailerCount < 1) try {
-		val intent = getExternalTrailerIntent(requireContext(), mBaseItem)
+		TrailerUtils.videoId(mBaseItem)?.let {
+			TrailerActivity.open(requireContext(), it)
+			return
+		}
+		val intent = TrailerUtils.getExternalTrailerIntent(requireContext(), mBaseItem)
 		if (intent != null) startActivity(intent)
 	} catch (exception: ActivityNotFoundException) {
 		Timber.w(exception, "Unable to open external trailer")

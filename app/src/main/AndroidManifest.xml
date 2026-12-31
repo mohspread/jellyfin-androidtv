@@ -57,6 +57,8 @@
         android:theme="@style/Theme.Jellyfin"
         android:usesCleartextTraffic="true">
 
+        <activity android:name=".ui.TrailerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
         <!-- Screensaver -->
         <service
             android:name=".integration.dream.LibraryDreamService"

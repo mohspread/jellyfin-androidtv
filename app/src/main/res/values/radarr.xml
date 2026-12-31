@@ -1,0 +1,20 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="radarr">Radarr</string>
+    <string name="radarr_address">Address (use HTTPS to protect your key in transit)</string>
+    <string name="radarr_key">API key (leave blank to reuse at the same address)</string>
+    <string name="radarr_test">Test connection</string>
+    <string name="radarr_connected">Connected. Choose a quality profile and root folder, then save.</string>
+    <string name="radarr_profile">Quality profile</string>
+    <string name="radarr_root">Root folder</string>
+    <string name="radarr_clear">Clear and disconnect</string>
+    <string name="radarr_setup">Set up Radarr in Settings → Home → Radarr.</string>
+    <string name="radarr_invalid">Enter an HTTP or HTTPS address without credentials, query or fragment.</string>
+    <string name="radarr_auth">Check your Radarr API key.</string>
+    <string name="radarr_unreachable">Could not reach Radarr. Check the address and connection.</string>
+    <string name="radarr_rejected">Radarr rejected the request or returned an invalid response.</string>
+    <string name="radarr_empty">Configure a quality profile and root folder in Radarr first.</string>
+    <string name="radarr_add">Add to Library</string>
+    <string name="radarr_adding">Adding…</string>
+    <string name="radarr_added">Added. Radarr is searching for it.</string>
+    <string name="radarr_exists">Already in Radarr</string>
+</resources>

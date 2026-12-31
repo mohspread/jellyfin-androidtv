@@ -20,20 +20,21 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
-import org.jellyfin.androidtv.preference.constant.WatchedIndicatorBehavior
 import org.jellyfin.androidtv.ui.base.Badge
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.Seekbar
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.composable.rememberPlayerProgress
 import org.jellyfin.androidtv.ui.composable.rememberQueueEntry
+import org.jellyfin.androidtv.ui.presentation.WatchBadge
+import org.jellyfin.androidtv.ui.presentation.cardProgress
+import org.jellyfin.androidtv.ui.presentation.watchBadge
 import org.jellyfin.design.Tokens
 import org.jellyfin.playback.core.PlaybackManager
 import org.jellyfin.playback.core.model.PlayState
 import org.jellyfin.playback.jellyfin.queue.baseItem
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
-import org.jellyfin.sdk.model.api.MediaType
 import org.koin.compose.koinInject
 
 @Composable
@@ -113,13 +114,9 @@ private fun WatchIndicator(
 	val userPreferences = koinInject<UserPreferences>()
 	val watchedIndicatorBehavior = userPreferences[UserPreferences.watchedIndicatorBehavior]
 
-	if (watchedIndicatorBehavior == WatchedIndicatorBehavior.NEVER) return
-	if (watchedIndicatorBehavior == WatchedIndicatorBehavior.EPISODES_ONLY && item.type != BaseItemKind.EPISODE) return
-
-	val isPlayed = item.userData?.played == true
-	val unplayedItems = item.userData?.unplayedItemCount?.takeIf { it > 0 }
-
-	if (isPlayed) {
+	val badge = watchBadge(watchedIndicatorBehavior, item.type == BaseItemKind.EPISODE,
+		item.userData?.played == true, item.userData?.unplayedItemCount)
+	if (badge == WatchBadge.Watched) {
 		Badge(
 			modifier = modifier
 				.size(24.dp),
@@ -130,22 +127,17 @@ private fun WatchIndicator(
 				modifier = Modifier.size(12.dp)
 			)
 		}
-	} else if (unplayedItems != null) {
-		if (watchedIndicatorBehavior == WatchedIndicatorBehavior.HIDE_UNWATCHED) return
-
+	} else if (badge is WatchBadge.Count) {
 		Badge(
 			modifier = modifier
 				.sizeIn(minWidth = 24.dp, minHeight = 24.dp),
 		) {
 			Text(
-				text = unplayedItems.toString(),
+				text = badge.count.toString(),
 			)
 		}
 	}
 }
-
-// Media types that need to show a user progress bar (based on playedPercentage in userData)
-private val progressMediaTypes = setOf(MediaType.VIDEO, MediaType.BOOK)
 
 @Composable
 private fun ProgressIndicator(
@@ -158,9 +150,7 @@ private fun ProgressIndicator(
 
 	val playedPercentage = when {
 		playState == PlayState.PLAYING && currentQueueEntry?.baseItem?.id == item.id -> rememberPlayerProgress(playbackManager).value
-		item.mediaType in progressMediaTypes -> item.userData?.playedPercentage?.toFloat()?.div(100f)?.coerceIn(0f, 1f)
-
-		else -> null
+		else -> cardProgress(item.mediaType, item.userData?.playedPercentage?.toFloat())
 	}
 
 	if (playedPercentage != null) {

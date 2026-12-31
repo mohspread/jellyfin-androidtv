@@ -164,6 +164,12 @@ class RecommendationRepository(
 		emit(display)
 	}
 
+	internal suspend fun missing(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
+		val snapshot = indexed
+		val index = if (snapshot?.name == name(owner) && snapshot.version == libraryChanges.value) snapshot.index else index(owner)
+		index != null && index.find(item) == null
+	}
+
 	private suspend fun index(owner: Session): LibraryIndex? = try {
 		val index = LibraryIndex()
 		var offset = 0

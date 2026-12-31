@@ -65,7 +65,7 @@ import org.jellyfin.sdk.model.api.CollectionType;
 import org.jellyfin.sdk.model.api.ItemSortBy;
 import org.jellyfin.sdk.model.api.SortOrder;
 
-import java.text.MessageFormat;
+import java.text.NumberFormat;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -105,6 +105,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
     private Presenter.ViewHolder mGridViewHolder;
     private BaseGridView mGridView;
     private int mSelectedPosition = -1;
+    private final NumberFormat counterFormat = NumberFormat.getIntegerInstance();
     private int mGridHeight = -1;
     private int mGridWidth = -1;
     private int mGridItemSpacingHorizontal = 0;
@@ -229,6 +230,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
 
     @Override
     public void onDestroyView() {
+        mHandler.removeCallbacks(mDelayedSetItem);
         super.onDestroyView();
 
         unbindGrid();
@@ -311,6 +313,7 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         if (item != null) {
             binding.title.setText(item.getFullName(requireContext()));
             InfoLayoutHelper.addInfoRow(requireContext(), item.getBaseItem(), binding.infoRow, true);
+            binding.infoRow.setVisibility(View.VISIBLE);
         } else {
             binding.title.setText("");
             binding.infoRow.removeAllViews();
@@ -364,21 +367,22 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
                 public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                            RowPresenter.ViewHolder rowViewHolder, Row row) {
                     int position = mGridView.getSelectedPosition();
-                    Timber.d("row selected position %s", position);
-                    if (position != mSelectedPosition) {
-                        mSelectedPosition = position;
-                    }
+
+                    mSelectedPosition = position;
                     // Update the counter
                     updateCounter(position + 1);
                     if (position >= 0) {
                         mSelectedListener.onItemSelected(itemViewHolder, item, rowViewHolder, row);
+                    } else {
+                        mHandler.removeCallbacks(mDelayedSetItem);
+                        backgroundService.getValue().clearBackgrounds();
                     }
                 }
             };
 
     public void updateCounter(int position) {
         if (mAdapter != null) {
-            binding.counter.setText(MessageFormat.format("{0} | {1}", position, mAdapter.getTotalItems()));
+            binding.counter.setText(counterFormat.format(position) + " | " + counterFormat.format(mAdapter.getTotalItems()));
         }
     }
 
@@ -947,7 +951,6 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
         public void run() {
             if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
 
-            backgroundService.getValue().setBackground(mCurrentItem.getBaseItem());
             setItem(mCurrentItem);
         }
     };
@@ -965,11 +968,12 @@ public class BrowseGridFragment extends Fragment implements View.OnKeyListener {
             } else {
                 mCurrentItem = (BaseRowItem) item;
                 binding.title.setText(mCurrentItem.getName(requireContext()));
-                binding.infoRow.removeAllViews();
+                backgroundService.getValue().setBackground(mCurrentItem.getBaseItem());
+                binding.infoRow.setVisibility(View.INVISIBLE);
                 mHandler.postDelayed(mDelayedSetItem, VIEW_SELECT_UPDATE_DELAY);
 
                 if (!determiningPosterSize)
-                    mAdapter.loadMoreItemsIfNeeded(mAdapter.indexOf(mCurrentItem));
+                    mAdapter.loadMoreItemsIfNeeded(mSelectedPosition);
             }
         }
     }

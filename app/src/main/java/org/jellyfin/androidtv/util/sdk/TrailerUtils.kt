@@ -3,27 +3,36 @@ package org.jellyfin.androidtv.util.sdk
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
-import org.jellyfin.sdk.model.api.BaseItemDto
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jellyfin.androidtv.data.repository.youtubeId
+import org.jellyfin.sdk.model.api.BaseItemDto
 
 object TrailerUtils {
-	private const val YOUTUBE_HOST = "youtube.com"
-	private const val YOUTUBE_ID_PARAMETER = "v"
 	private const val YOUTUBE_URL = "https://youtube.com/watch?v="
-	private const val YOUTUBE_ID_LENGTH = 11
 	private const val FRAMEWORK_STUB_PACKAGE = "com.android.tv.frameworkpackagestubs"
+
+	internal fun videoId(src: String): String? {
+		val url = src.toHttpUrlOrNull() ?: return null
+		val parts = url.pathSegments
+		val id = when (url.host) {
+			"youtu.be", "www.youtu.be" -> parts.singleOrNull()
+			"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com" ->
+				when (parts.firstOrNull()) {
+					"watch" -> url.queryParameter("v")
+					"embed", "shorts", "live", "v" -> parts.getOrNull(1)
+					else -> null
+				}
+			else -> null
+		}
+		return id?.takeIf { it.matches(youtubeId) }
+	}
+
+	internal fun videoId(item: BaseItemDto) = item.remoteTrailers.orEmpty().firstNotNullOfOrNull { it.url?.let(::videoId) }
 
 	@JvmStatic
 	fun getExternalTrailerIntent(src: String): Intent {
-		val uri = src.toUri()
-
-		// Recreate YouTube urls
-		if (uri.host?.endsWith(YOUTUBE_HOST) == true) {
-			val id = uri.getQueryParameter(YOUTUBE_ID_PARAMETER).orEmpty()
-			if (id.length == YOUTUBE_ID_LENGTH) return Intent(Intent.ACTION_VIEW, "$YOUTUBE_URL$id".toUri())
-		}
-
-		return Intent(Intent.ACTION_VIEW, uri)
+		val url = videoId(src)?.let { "$YOUTUBE_URL$it" } ?: src
+		return Intent(Intent.ACTION_VIEW, url.toUri())
 	}
 
 	@JvmStatic
@@ -47,7 +56,7 @@ object TrailerUtils {
 		if (item.localTrailerCount != null && item.localTrailerCount!! > 0) return true
 
 		// External trailer
-		if (getExternalTrailerIntent(context, item) != null) return true
+		if (videoId(item) != null || getExternalTrailerIntent(context, item) != null) return true
 
 		// No trailer found
 		return false

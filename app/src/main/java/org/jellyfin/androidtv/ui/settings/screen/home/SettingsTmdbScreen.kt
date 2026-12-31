@@ -42,7 +42,7 @@ fun SettingsTmdbScreen() {
 	}
 	SettingsColumn {
 		item { ListSection(headingContent = { Text(stringResource(R.string.tmdb_key)) }) }
-		item { Text(stringResource(R.string.tmdb_hint)) }
+		item { Text(stringResource(R.string.tmdb_hint), color = Color.White) }
 		item {
 			var focused by remember { mutableStateOf(false) }
 			BasicSecureTextField(
@@ -60,6 +60,6 @@ fun SettingsTmdbScreen() {
 			)
 		}
 		item { ListButton(headingContent = { Text(stringResource(R.string.lbl_save)) }, onClick = { save() }) }
-		item { Text(stringResource(R.string.tmdb_attribution)) }
+		item { Text(stringResource(R.string.tmdb_attribution), color = Color.White) }
 	}
 }

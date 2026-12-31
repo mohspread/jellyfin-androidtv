@@ -297,7 +297,9 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				currentRow = row as ListRow
 
 				val itemRowAdapter = row.adapter as? ItemRowAdapter
-				itemRowAdapter?.loadMoreItemsIfNeeded(itemRowAdapter.indexOf(item))
+				val holder = rowViewHolder as? androidx.leanback.widget.ListRowPresenter.ViewHolder
+				val position = holder?.gridView?.selectedPosition ?: -1
+				if (position >= 0) itemRowAdapter?.loadMoreItemsIfNeeded(position)
 
 				backgroundService.setBackground(item.baseItem)
 			}

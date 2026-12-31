@@ -56,6 +56,14 @@ fun SettingsHomeScreen() {
 			)
 		}
 
+		item {
+			ListButton(
+				headingContent = { Text(stringResource(R.string.radarr)) },
+				onClick = { router.push(Routes.RADARR) },
+				modifier = Modifier.focusKey(Routes.RADARR),
+			)
+		}
+
 		itemsIndexed(userSettingPreferences.homesections) { index, section ->
 			ListButton(
 				headingContent = { Text(stringResource(R.string.home_section_i, index + 1)) },
