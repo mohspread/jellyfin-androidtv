@@ -12,7 +12,7 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemRepository
-import org.jellyfin.androidtv.ui.TrailerActivity
+import org.jellyfin.androidtv.ui.StreamTrailerActivity
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.util.TimeUtils
@@ -156,14 +156,13 @@ fun FullDetailsFragment.togglePlayed() {
 }
 
 fun FullDetailsFragment.playTrailers() {
-	val localTrailerCount = mBaseItem.localTrailerCount ?: 0
-
-	// External trailer
-	if (localTrailerCount < 1) try {
-		TrailerUtils.videoId(mBaseItem)?.let {
-			TrailerActivity.open(requireContext(), it)
-			return
-		}
+	val local = mBaseItem.id.takeIf { (mBaseItem.localTrailerCount ?: 0) > 0 }
+	val youtube = TrailerUtils.videoId(mBaseItem)
+	if (local != null || youtube != null) {
+		StreamTrailerActivity.open(requireContext(), youtube, local)
+		return
+	}
+	try {
 		val intent = TrailerUtils.getExternalTrailerIntent(requireContext(), mBaseItem)
 		if (intent != null) startActivity(intent)
 	} catch (exception: ActivityNotFoundException) {
@@ -173,22 +172,6 @@ fun FullDetailsFragment.playTrailers() {
 			getString(R.string.no_player_message),
 			Toast.LENGTH_LONG
 		).show()
-	} else lifecycleScope.launch {
-		val api by inject<ApiClient>()
-
-		try {
-			val trailers = withContext(Dispatchers.IO) {
-				api.userLibraryApi.getLocalTrailers(mBaseItem.id).content
-			}
-			play(trailers, 0, false)
-		} catch (exception: ApiClientException) {
-			Timber.e(exception, "Error retrieving trailers for playback")
-			Toast.makeText(
-				requireContext(),
-				getString(R.string.msg_video_playback_error),
-				Toast.LENGTH_LONG
-			).show()
-		}
 	}
 }
 

@@ -31,13 +31,13 @@ import org.jellyfin.androidtv.ui.settings.composable.SettingsColumn
 import org.koin.compose.koinInject
 
 @Composable
-fun SettingsRadarrScreen() {
+fun SettingsRadarrScreen(sonarr: Boolean = false) {
 	val repository = koinInject<RecommendationRepository>()
 	val session by repository.session.collectAsState(initial = null)
 	val owner = session ?: return
 	val context = LocalContext.current
-	key(owner.serverId, owner.userId) {
-		val store = remember { RadarrStore(context, owner, repository) }
+	key(sonarr, owner.serverId, owner.userId) {
+		val store = remember { RadarrStore(context, owner, repository, sonarr) }
 		val config by produceState<RadarrSettings?>(null) { value = store.settings() }
 		config?.let { RadarrForm(store, it) }
 	}
@@ -48,7 +48,8 @@ private fun RadarrForm(store: RadarrStore, saved: RadarrSettings) {
 	val scope = rememberCoroutineScope()
 	val router = LocalRouter.current
 	val address = remember { TextFieldState(saved.address) }
-	val secret = remember { TextFieldState() }
+	// Editing the destination also discards any key typed for the previous one.
+	val secret = remember(address.text.toString()) { TextFieldState() }
 	var busy by remember { mutableStateOf(false) }
 	var message by remember { mutableIntStateOf(0) }
 	var choices by remember { mutableStateOf<RadarrChoices?>(null) }
@@ -72,7 +73,7 @@ private fun RadarrForm(store: RadarrStore, saved: RadarrSettings) {
 	}
 
 	SettingsColumn {
-		item { ListSection(headingContent = { Text(stringResource(R.string.radarr)) }) }
+		item { ListSection(headingContent = { Text(stringResource(if (store.sonarr) R.string.sonarr else R.string.radarr)) }) }
 		item { Text(stringResource(R.string.radarr_address), color = Color.White) }
 		item {
 			BasicTextField(
@@ -118,7 +119,7 @@ private fun RadarrForm(store: RadarrStore, saved: RadarrSettings) {
 				}
 			})
 		}
-		if (message != 0) item { Text(stringResource(message), color = Color.White) }
+		if (message != 0) item { Text(stringResource(store.message(message)), color = Color.White) }
 		choices?.let { options ->
 			item { ListSection(headingContent = { Text(stringResource(R.string.radarr_profile)) }) }
 			options.profiles.forEach { (id, name) ->

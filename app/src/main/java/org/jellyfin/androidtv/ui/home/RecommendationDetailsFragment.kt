@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.compose.content
 import kotlinx.coroutines.launch
@@ -23,7 +24,8 @@ import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.repository.RadarrStore
 import org.jellyfin.androidtv.data.repository.Recommendation
 import org.jellyfin.androidtv.data.repository.RecommendationRepository
-import org.jellyfin.androidtv.ui.TrailerActivity
+import org.jellyfin.androidtv.data.repository.SeasonChoice
+import org.jellyfin.androidtv.ui.StreamTrailerActivity
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
@@ -50,22 +52,40 @@ class RecommendationDetailsFragment : Fragment() {
 			}
 			item?.let { movie ->
 				val missing by produceState(false, movie) {
-					value = if (movie.series) args.getBoolean("known") else repository.missing(owner, movie)
+					value = repository.missing(owner, movie)
 				}
 				ProvideTextStyle(JellyfinTheme.typography.default.copy(color = Color.White)) {
-					Details(movie, missing, remember { RadarrStore(requireContext(), owner, repository) })
+					Details(movie, missing, remember { RadarrStore(requireContext(), owner, repository, movie.series) })
 				}
 			}
 		}
 	}
 
 	@Composable
-	private fun Details(item: Recommendation, missing: Boolean, radarr: RadarrStore) {
+	private fun Details(item: Recommendation, missing: Boolean, store: RadarrStore) {
 		val scope = rememberCoroutineScope()
 		var status by remember { mutableIntStateOf(0) }
 		val adding = status == R.string.radarr_adding
 		val done = status == R.string.radarr_added || status == R.string.radarr_exists
 		val focus = remember { FocusRequester() }
+		var choosing by remember { mutableStateOf(false) }
+		fun add(choice: SeasonChoice?) {
+			if (status == R.string.radarr_adding) return
+			choosing = false
+			status = R.string.radarr_adding
+			scope.launch { status = store.add(item, choice) }
+		}
+		if (choosing) Dialog(onDismissRequest = { choosing = false }) {
+			val first = remember { FocusRequester() }
+			Column(Modifier.background(Color.DarkGray).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+				SeasonChoice.entries.forEach { choice ->
+					Button(onClick = { add(choice) }, modifier = if (choice == SeasonChoice.FIRST) Modifier.focusRequester(first) else Modifier) {
+						Text(stringResource(choice.label))
+					}
+				}
+			}
+			LaunchedEffect(first) { first.requestFocus() }
+		}
 		Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
 			item.backdrop?.let {
 				AsyncImage(Modifier.fillMaxSize(), "https://image.tmdb.org/t/p/w1280$it", scaleType = ImageView.ScaleType.CENTER_CROP)
@@ -82,24 +102,22 @@ class RecommendationDetailsFragment : Fragment() {
 					item.overview?.let { Text(it, maxLines = 6, overflow = TextOverflow.Ellipsis) }
 					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						item.trailer?.let { id ->
-							Button(onClick = { TrailerActivity.open(requireContext(), id) }, modifier = Modifier.focusRequester(focus)) {
+							Button(onClick = { StreamTrailerActivity.open(requireContext(), id) }, modifier = Modifier.focusRequester(focus)) {
 								Text(stringResource(R.string.lbl_trailer))
 							}
 						}
 						Button(onClick = { navigation.goBack() }, modifier = if (item.trailer == null) Modifier.focusRequester(focus) else Modifier) {
 							Text(stringResource(R.string.rec_back))
 						}
-						if (missing && !item.series) {
+						if (missing) {
 							Button(enabled = !adding && !done, onClick = {
-								if (status == R.string.radarr_adding) return@Button
-								status = R.string.radarr_adding
-								scope.launch { status = radarr.add(item.tmdb) }
+								if (item.series) choosing = true else add(null)
 							}) {
 								Text(stringResource(if (adding) R.string.radarr_adding else R.string.radarr_add))
 							}
 						}
 					}
-					if (status != 0 && !adding) Text(stringResource(status))
+					if (status != 0 && !adding) Text(stringResource(store.message(status)))
 				}
 			}
 		}

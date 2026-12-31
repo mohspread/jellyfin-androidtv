@@ -17,4 +17,17 @@
     <string name="radarr_adding">Adding…</string>
     <string name="radarr_added">Added. Radarr is searching for it.</string>
     <string name="radarr_exists">Already in Radarr</string>
+    <string name="sonarr">Sonarr</string>
+    <string name="sonarr_setup">Set up Sonarr in Settings → Home → Sonarr.</string>
+    <string name="sonarr_auth">Check your Sonarr API key.</string>
+    <string name="sonarr_unreachable">Could not reach Sonarr. Check the address and connection.</string>
+    <string name="sonarr_rejected">Sonarr rejected the request or returned an invalid response.</string>
+    <string name="sonarr_empty">Configure a quality profile and root folder in Sonarr first.</string>
+    <string name="sonarr_added">Added. Sonarr is searching for it.</string>
+    <string name="sonarr_exists">Already in Sonarr</string>
+    <string name="sonarr_all">All seasons</string>
+    <string name="sonarr_first">First season</string>
+    <string name="sonarr_last">Latest season</string>
+    <string name="sonarr_missing">Sonarr could not find a matching series.</string>
+    <string name="getting_trailer">Getting trailer</string>
 </resources>

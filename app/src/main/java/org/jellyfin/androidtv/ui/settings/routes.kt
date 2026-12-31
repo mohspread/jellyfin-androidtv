@@ -90,6 +90,7 @@ object Routes {
 	const val HOME = "/home"
 	const val HOME_SECTION = "/home/section/{index}"
 	const val RADARR = "/home/radarr"
+	const val SONARR = "/home/sonarr"
 	const val TMDB = "/home/tmdb"
 	const val HOME_NEXT_UP_CUTOFF = "/home/next-up-cutoff"
 	const val LIVETV_GUIDE_FILTERS = "/livetv/guide/filters"
@@ -215,6 +216,7 @@ val routes = mapOf<String, RouteComposable>(
 		SettingsHomeSectionScreen(context.parameters["index"]?.toInt()!!)
 	},
 	Routes.RADARR to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRadarrScreen() },
+	Routes.SONARR to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRadarrScreen(sonarr = true) },
 	Routes.TMDB to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsTmdbScreen() },
 	Routes.HOME_NEXT_UP_CUTOFF to {
 		SettingsHomeNextUpCutoffScreen()
