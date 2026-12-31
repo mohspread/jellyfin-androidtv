@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,8 @@ class CardPresenter(
 
 	override fun onCreateViewHolder(parent: ViewGroup): ViewHolder {
 		val view = FrameLayout(parent.context).apply {
+			// Leanback binds and measures cards before attaching them, so the host must carry this itself.
+			compositionContext = parent.findViewTreeCompositionContext()
 			setViewTreeLifecycleOwner(parent.findViewTreeLifecycleOwner())
 			setViewTreeSavedStateRegistryOwner(parent.findViewTreeSavedStateRegistryOwner())
 			isFocusable = true
@@ -106,7 +109,7 @@ class CardPresenter(
 		}
 
 		private fun createCompose() = ComposeView(host.context).apply {
-			setParentCompositionContext(host.findViewTreeCompositionContext())
+			setParentCompositionContext(host.compositionContext)
 			setContent {
 				val item by _item.collectAsState()
 				val focused by _focused.collectAsState()
