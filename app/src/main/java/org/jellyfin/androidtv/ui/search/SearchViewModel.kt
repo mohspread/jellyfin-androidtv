@@ -2,20 +2,29 @@ package org.jellyfin.androidtv.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.data.repository.Match
+import org.jellyfin.androidtv.data.repository.RecommendationRepository
+import org.jellyfin.androidtv.ui.home.Card
 import org.jellyfin.sdk.model.api.BaseItemKind
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 class SearchViewModel(
-	private val searchRepository: SearchRepository
+	private val searchRepository: SearchRepository,
+	private val recommendations: RecommendationRepository,
 ) : ViewModel() {
 	companion object {
 		private val debounceDuration = 600.milliseconds
@@ -45,6 +54,18 @@ class SearchViewModel(
 	private val _searchResultsFlow = MutableStateFlow<Collection<SearchResultGroup>>(emptyList())
 	val searchResultsFlow = _searchResultsFlow.asStateFlow()
 
+	private val _outsideLibraryFlow = MutableStateFlow<List<Card>>(emptyList())
+
+	/** Movies and series found elsewhere. Always updates after the library results. */
+	internal val outsideLibraryFlow = _outsideLibraryFlow.asStateFlow()
+
+	@OptIn(ExperimentalCoroutinesApi::class)
+	private fun outsideLibrary(query: String) = recommendations.search(query).flatMapLatest { items ->
+		recommendations.ratings(items.mapNotNull { it.imdb }).onStart { emit(emptyMap()) }.map { ratings ->
+			items.map { Card(it, Match(null), rating = ratings[it.imdb]?.imdb) }
+		}
+	}
+
 	fun searchImmediately(query: String) = searchDebounced(query, 0.milliseconds)
 
 	fun searchDebounced(query: String, debounce: Duration = debounceDuration): Boolean {
@@ -56,11 +77,20 @@ class SearchViewModel(
 
 		if (trimmed.isBlank()) {
 			_searchResultsFlow.value = emptyList()
+			_outsideLibraryFlow.value = emptyList()
 			return true
 		}
 
 		searchJob = viewModelScope.launch {
 			delay(debounce)
+
+			val library = CompletableDeferred<Unit>()
+			launch {
+				outsideLibrary(trimmed).collect {
+					library.await()
+					_outsideLibraryFlow.value = it
+				}
+			}
 
 			_searchResultsFlow.value = groups.map { (stringRes, itemKinds) ->
 				async {
@@ -70,6 +100,7 @@ class SearchViewModel(
 					SearchResultGroup(stringRes, items)
 				}
 			}.awaitAll()
+			library.complete(Unit)
 		}
 
 		return true

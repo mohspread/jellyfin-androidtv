@@ -129,8 +129,43 @@ class RecommendationRepository(
 	}
 
 	internal suspend fun details(owner: Session, series: Boolean, id: Int) = withContext(Dispatchers.IO) {
-		read(name(owner))?.items?.find { it.series == series && it.tmdb == id }
+		read(name(owner))?.items?.find { it.series == series && it.tmdb == id }?.let { return@withContext it }
+		// Opened from the search page
+		val item = searched[series to id] ?: return@withContext null
+		val key = settings.getString("key", null)
+		if (item.genres != null || key.isNullOrBlank()) item else tmdb.load(listOf(item), key).items.firstOrNull() ?: item
 	}
+
+	@Volatile private var searched = emptyMap<Pair<Boolean, Int>, Recommendation>()
+
+	internal val owner get() = sessions.currentSession.value?.takeIf(::active)
+
+	/**
+	 * Movies and series that are not in the library. Emits the results and then again with the details of each title.
+	 * Emits an empty list when they are turned off, or when TMDB or the library could not be read.
+	 */
+	internal fun search(query: String) = flow {
+		val key = settings.getString("key", null)
+		val owner = owner
+		if (!preferences[UserPreferences.searchOutsideLibrary] || key.isNullOrBlank() || owner == null) return@flow emit(emptyList())
+		val (pages, library) = coroutineScope {
+			val pages = async { tmdb.search(query, key) }
+			val library = library(owner)
+			pages.await() to library
+		}
+		val items = if (library == null) emptyList() else outsideLibrary(pages, library)
+		suspend fun show(items: List<Recommendation>) {
+			if (!active(owner)) return
+			searched = items.associateBy { it.series to it.tmdb }
+			emit(items)
+		}
+		show(items)
+		if (items.isEmpty() || library == null) return@flow
+		// Every title needs its own request, so wait until the user is done typing.
+		delay(1000)
+		// The details include other ids, which can reveal that a title is in the library after all.
+		show(outsideLibrary(listOf(tmdb.load(items, key).items), library))
+	}.flowOn(Dispatchers.IO)
 
 	private suspend fun trakt(owner: Session, series: Boolean): ResultList {
 		val endpoint = if (series) "RecommendedShows" else "RecommendedMovies"
@@ -314,9 +349,14 @@ class RecommendationRepository(
 
 	internal suspend fun match(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
 		if (!active(owner)) return@withContext null
-		val snapshot = indexed
-		val index = if (snapshot?.name == name(owner) && snapshot.version == libraryChanges.value) snapshot.index else index(owner)
-		index.match(item)
+		library(owner).match(item)
+	}
+
+	private suspend fun library(owner: Session): LibraryIndex? {
+		val name = name(owner)
+		val version = libraryChanges.value
+		indexed?.takeIf { it.name == name && it.version == version }?.let { return it.index }
+		return index(owner)?.also { indexed = Indexed(name, version, it) }
 	}
 
 	private suspend fun index(owner: Session): LibraryIndex? = try {

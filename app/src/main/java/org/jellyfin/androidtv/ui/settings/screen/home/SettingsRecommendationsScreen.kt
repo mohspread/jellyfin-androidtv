@@ -60,6 +60,16 @@ fun SettingsRecommendationsScreen() {
 			)
 		}
 		item {
+			var outside by rememberPreference(preferences, UserPreferences.searchOutsideLibrary)
+			ListButton(
+				headingContent = { Text(stringResource(R.string.search_outside_library_setting)) },
+				captionContent = { Text(stringResource(R.string.search_outside_library_description)) },
+				trailingContent = { Checkbox(checked = outside) },
+				onClick = { outside = !outside },
+				modifier = Modifier.focusKey("search_outside_library"),
+			)
+		}
+		item {
 			val excluded by produceState(emptySet<String>(), session) { value = session?.let { repository.languages(it) }.orEmpty() }
 			ListButton(
 				headingContent = { Text("Languages to leave out") },

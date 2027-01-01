@@ -723,7 +723,7 @@
     <string name="tmdb_set">Set</string>
     <string name="tmdb_unset">Not set</string>
     <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
-    <string name="tmdb_required">Enter a valid TMDB API key in Home settings.</string>
+    <string name="tmdb_required">Enter a valid TMDB API key in Settings → Recommendations &amp; Trakt.</string>
     <string name="trakt_required">Install the Trakt plugin on your server.</string>
     <string name="trakt_link">Link your Trakt account on your server.</string>
     <string name="recommended_movies">Recommended movies</string>
@@ -733,6 +733,9 @@
     <string name="separate_recommendations_description">Show recommendations in two rows</string>
     <string name="add_to_library_settings">Add to Library</string>
     <string name="service_keys">Keys</string>
+    <string name="search_outside_library">Not in your library</string>
+    <string name="search_outside_library_setting">Search outside your library</string>
+    <string name="search_outside_library_description">Also show movies and series you don\'t have. Sends your searches to TMDB and needs its key.</string>
     <string name="rec_owned">Owned</string>
     <string name="rec_available">In library</string>
     <string name="rec_missing">Not in library</string>

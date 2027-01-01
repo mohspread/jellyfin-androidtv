@@ -81,6 +81,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 
 		var showRecommendations = booleanPreference("show_recommendations", true)
 		var separateRecommendations = booleanPreference("separate_recommendations", false)
+		var searchOutsideLibrary = booleanPreference("search_outside_library", true)
 		var traktRatingPromptEnabled = booleanPreference("trakt_rating_prompt_enabled", true)
 
 		/**

@@ -45,7 +45,7 @@ import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
 import org.jellyfin.androidtv.ui.presentation.PositionableListRowPresenter
 import kotlin.math.roundToInt
 
-private data class Card(val item: Recommendation?, val match: Match?, val message: String? = null, val rating: String? = null)
+internal data class Card(val item: Recommendation?, val match: Match?, val message: String? = null, val rating: String? = null)
 
 internal class RecommendationsHomeFragmentRow(
 	private val fragment: HomeRowsFragment,
@@ -217,7 +217,7 @@ internal class RecommendationsRowPresenter : PositionableListRowPresenter() {
 	}
 }
 
-private class PosterPresenter(private val loader: ImageLoader, private val menu: (Card, View) -> Boolean) : Presenter() {
+internal class PosterPresenter(private val loader: ImageLoader, private val menu: (Card, View) -> Boolean) : Presenter() {
 	private class Holder(val root: FrameLayout) : ViewHolder(root) {
 		private val context = root.context
 		fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()

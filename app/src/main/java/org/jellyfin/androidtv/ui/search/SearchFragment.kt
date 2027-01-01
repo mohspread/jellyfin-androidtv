@@ -29,11 +29,15 @@ import androidx.fragment.compose.AndroidFragment
 import androidx.fragment.compose.content
 import androidx.leanback.app.RowsSupportFragment
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.launch
+import org.jellyfin.androidtv.data.repository.RecommendationRepository
+import org.jellyfin.androidtv.ui.home.RecommendationActions
 import org.jellyfin.androidtv.ui.search.composable.SearchTextInput
 import org.jellyfin.androidtv.ui.search.composable.SearchVoiceInput
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbar
 import org.jellyfin.androidtv.ui.shared.toolbar.MainToolbarActiveButton
 import org.jellyfin.androidtv.util.speech.rememberSpeechRecognizerAvailability
+import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
@@ -42,6 +46,8 @@ class SearchFragment : Fragment() {
 	companion object {
 		const val EXTRA_QUERY = "query"
 	}
+
+	private val recommendations by inject<RecommendationRepository>()
 
 	override fun onCreateView(
 		inflater: LayoutInflater,
@@ -65,6 +71,10 @@ class SearchFragment : Fragment() {
 				textInputFocusRequester.requestFocus()
 			}
 
+			searchFragmentDelegate.onMenu = { item ->
+				recommendations.owner?.let { RecommendationActions(this@SearchFragment, it, item, false).menu() }
+			}
+			launch { viewModel.outsideLibraryFlow.collect(searchFragmentDelegate::showOutsideLibrary) }
 			viewModel.searchResultsFlow.collect { results ->
 				searchFragmentDelegate.showResults(results)
 			}

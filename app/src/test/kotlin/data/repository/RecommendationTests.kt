@@ -23,6 +23,36 @@ class RecommendationTests : FunSpec({
 		movie.enrich("{}").run { trailer to otherTrailers } shouldBe (null to emptyList<String>())
 	}
 
+	test("search finds movies and series, not people, adult titles or broken entries") {
+		val found = parseSearch("""{"results":[
+			{"id":1,"media_type":"movie","title":"Heat","release_date":"1995-12-15","poster_path":"/a.jpg","original_language":"EN","overview":"Text"},
+			{"id":1,"media_type":"tv","name":"Heat","first_air_date":"","poster_path":"/../a.jpg"},
+			{"id":2,"media_type":"person","name":"Heat"},{"id":3,"media_type":"movie","title":"X","adult":true},
+			{"media_type":"movie","title":"No id"},{"id":4,"media_type":"movie","title":""},null]}""")
+		found shouldBe listOf(
+			Recommendation(false, 1, "Heat", 1995, poster = "/a.jpg", overview = "Text", language = "en"),
+			Recommendation(true, 1, "Heat"),
+		)
+		parseSearch("{}") shouldBe emptyList()
+		searchResponse("key", 200) { "broken" } shouldBe ResultList(problem = Problem.FAILURE)
+		searchResponse("key", 401) { error("unexpected read") } shouldBe ResultList(problem = Problem.KEY)
+	}
+
+	test("the search row leaves out owned titles and repeats, and ends with titles without a poster") {
+		val library = LibraryIndex().apply {
+			add(false, UUID.randomUUID(), mapOf("Tmdb" to "1"))
+			add(false, UUID.randomUUID(), mapOf("Imdb" to "tt2"))
+		}
+		fun title(id: Int, series: Boolean = false, poster: String? = "/a.jpg", imdb: String? = null) =
+			Recommendation(series, id, "Title", poster = poster, imdb = imdb)
+		val first = listOf(title(1), title(1, series = true), title(5, poster = null), title(2))
+		outsideLibrary(listOf(first, listOf(title(2), title(3))), library) shouldBe
+			listOf(title(1, series = true), title(2), title(3), title(5, poster = null))
+		// Details reveal the IMDb id, which the library may have instead of the TMDB id.
+		outsideLibrary(listOf(listOf(title(2, imdb = "tt2"))), library) shouldBe emptyList()
+		outsideLibrary(listOf((10..50).map(::title)), library).size shouldBe 20
+	}
+
 	test("read length and genres from TMDB") {
 		val list = """"genres":[{"id":1,"name":"Crime"},{"id":2},{"name":"Drama"},{"name":"War"},{"name":"Extra"}]"""
 		movie.enrich("""{"runtime":112,$list}""").facts shouldBe "2024  ·  1h 52m  ·  Crime, Drama, War"

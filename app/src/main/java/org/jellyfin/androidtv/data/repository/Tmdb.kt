@@ -62,10 +62,29 @@ internal class Tmdb {
 		ResultList(results.filter { it.title.isNotBlank() }, stop.get() ?: failure.get())
 	}
 
-	private suspend fun request(item: Recommendation, key: String) = suspendCancellableCoroutine { continuation ->
-		val path = if (item.series) "tv" else "movie"
-		val url = HttpUrl.Builder().scheme("https").host("api.themoviedb.org")
-			.addPathSegments("3/$path/${item.tmdb}").addQueryParameter("append_to_response", "videos,external_ids")
+	/** Every page that could be loaded. */
+	suspend fun search(query: String, key: String): List<List<Recommendation>> = coroutineScope {
+		(1..2).map { page ->
+			async {
+				request("search/multi", mapOf("query" to query.take(200), "page" to "$page", "include_adult" to "false"), key) { status, body ->
+					searchResponse(key, status, body)
+				}.items
+			}
+		}.awaitAll()
+	}
+
+	private suspend fun request(item: Recommendation, key: String) = request(
+		"${if (item.series) "tv" else "movie"}/${item.tmdb}", mapOf("append_to_response" to "videos,external_ids"), key,
+	) { status, body -> metadataResponse(item, key, status, body) }
+
+	private suspend fun request(
+		path: String,
+		parameters: Map<String, String>,
+		key: String,
+		parse: (status: Int, body: () -> String) -> ResultList,
+	) = suspendCancellableCoroutine { continuation ->
+		val url = HttpUrl.Builder().scheme("https").host("api.themoviedb.org").addPathSegments("3/$path")
+		for ((name, value) in parameters) url.addQueryParameter(name, value)
 		val request = Request.Builder()
 		if (key.any { it.code !in 33..126 }) {
 			continuation.resume(ResultList(problem = Problem.KEY))
@@ -83,12 +102,19 @@ internal class Tmdb {
 			override fun onResponse(call: Call, response: Response) {
 				continuation.resume(safeMetadata {
 					response.use {
-						metadataResponse(item, key, it.code) { it.body!!.string() }
+						parse(it.code) { it.body!!.string() }
 					}
 				})
 			}
 		})
 	}
+}
+
+internal fun searchResponse(key: String, status: Int, body: () -> String): ResultList = when (status) {
+	401 -> ResultList(problem = Problem.KEY)
+	429 -> ResultList(problem = Problem.LIMITED)
+	200 -> safeMetadata { ResultList(parseSearch(body())) }
+	else -> ResultList(problem = Problem.FAILURE)
 }
 
 internal fun metadataResponse(item: Recommendation, key: String, status: Int, body: () -> String): ResultList =

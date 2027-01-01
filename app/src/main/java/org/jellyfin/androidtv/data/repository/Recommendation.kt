@@ -106,6 +106,33 @@ internal fun Recommendation.enrich(body: String): Recommendation {
 	)
 }
 
+/** Movies and series from a TMDB search, best match first. Other kinds of results are left out. */
+internal fun parseSearch(body: String): List<Recommendation> =
+	(Json.parseToJsonElement(body).jsonObject["results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull {
+		val series = when (it.text("media_type")) {
+			"movie" -> false
+			"tv" -> true
+			else -> return@mapNotNull null
+		}
+		Recommendation(
+			series = series,
+			tmdb = it.number("id") ?: return@mapNotNull null,
+			title = it.text(if (series) "name" else "title") ?: return@mapNotNull null,
+			year = it.text(if (series) "first_air_date" else "release_date")?.take(4)?.toIntOrNull(),
+			poster = it.text("poster_path")?.takeIf(imagePath::matches),
+			backdrop = it.text("backdrop_path")?.takeIf(imagePath::matches),
+			overview = it.text("overview"),
+			language = it.text("original_language")?.lowercase(),
+		).takeIf { _ -> it.text("adult") != "true" }
+	}
+
+/** Combine pages of results into one row. Titles without a poster are usually obscure, so they come last. */
+internal fun outsideLibrary(pages: List<List<Recommendation>>, library: LibraryIndex) = pages.flatten()
+	.distinctBy { it.identity }
+	.filter { library.find(it) == null }
+	.sortedBy { it.poster == null }
+	.take(20)
+
 internal class LibraryIndex {
 	private val ids = HashMap<String, UUID>()
 
