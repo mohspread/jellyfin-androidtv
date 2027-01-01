@@ -18,16 +18,19 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.compose.content
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.data.repository.Match
 import org.jellyfin.androidtv.data.repository.RadarrStore
 import org.jellyfin.androidtv.data.repository.Recommendation
 import org.jellyfin.androidtv.data.repository.RecommendationRepository
 import org.jellyfin.androidtv.data.repository.SeasonChoice
+import org.jellyfin.androidtv.data.repository.SubtitleState
 import org.jellyfin.androidtv.data.repository.TrailerSearch
 import org.jellyfin.androidtv.ui.StreamTrailerActivity
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
+import org.jellyfin.androidtv.ui.composable.rememberSubtitleState
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.koin.android.ext.android.inject
 
@@ -48,18 +51,22 @@ class RecommendationDetailsFragment : Fragment() {
 				if (value == null) navigation.goBack()
 			}
 			item?.let { movie ->
-				val missing by produceState(false, movie) {
-					value = repository.missing(owner, movie)
+				val match by produceState<Match?>(null, movie) {
+					value = repository.match(owner, movie)
 				}
+				val path by produceState<String?>(null, match) {
+					value = match?.id?.takeUnless { movie.series }?.let { repository.videoPath(owner, it) }
+				}
+				val subtitles = rememberSubtitleState(path)
 				ProvideTextStyle(JellyfinTheme.typography.default.copy(color = Color.White)) {
-					Details(movie, missing, remember { RecommendationActions(this@RecommendationDetailsFragment, owner, movie, true) }, remember { RadarrStore(requireContext(), owner, repository, movie.series) })
+					Details(movie, match == Match(null), subtitles, remember { RecommendationActions(this@RecommendationDetailsFragment, owner, movie, true) }, remember { RadarrStore(requireContext(), owner, repository, movie.series) })
 				}
 			}
 		}
 	}
 
 	@Composable
-	private fun Details(item: Recommendation, missing: Boolean, actions: RecommendationActions, store: RadarrStore) {
+	private fun Details(item: Recommendation, missing: Boolean, subtitles: SubtitleState?, actions: RecommendationActions, store: RadarrStore) {
 		val scope = rememberCoroutineScope()
 		var status by remember { mutableIntStateOf(0) }
 		val adding = status == R.string.radarr_adding
@@ -87,6 +94,7 @@ class RecommendationDetailsFragment : Fragment() {
 		RecommendationPage(
 			item = item,
 			rating = ratings[item.imdb],
+			subtitles = subtitles,
 			message = if (status != 0 && !adding) stringResource(store.message(status)) else null,
 			modifier = Modifier.onPreviewKeyEvent {
 				val key = it.nativeKeyEvent

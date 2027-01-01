@@ -83,6 +83,9 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		var separateRecommendations = booleanPreference("separate_recommendations", false)
 		var searchOutsideLibrary = booleanPreference("search_outside_library", true)
 		var traktRatingPromptEnabled = booleanPreference("trakt_rating_prompt_enabled", true)
+		var arabicSubtitleBadge = booleanPreference("arabic_subtitle_badge", true)
+		/** Empty to ask the Jellyfin server's own host */
+		var arabicSubtitleAddress = stringPreference("arabic_subtitle_address", "")
 
 		/**
 		 * Enable the next up screen or not

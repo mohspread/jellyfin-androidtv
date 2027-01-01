@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.ui.base.Text
+import org.jellyfin.androidtv.ui.composable.SubtitleBadge
 import org.jellyfin.androidtv.ui.composable.getResolutionName
+import org.jellyfin.androidtv.ui.composable.rememberSubtitleState
 import org.jellyfin.androidtv.util.TimeUtils
 import org.jellyfin.androidtv.util.sdk.getProgramSubText
 import org.jellyfin.androidtv.util.sdk.getSeasonEpisodeName
@@ -265,6 +267,7 @@ fun BaseItemInfoRow(
 	item: BaseItemDto,
 	mediaSource: MediaSourceInfo?,
 	includeRuntime: Boolean,
+	trailing: @Composable () -> Unit = {},
 ) {
 	val userPreferences = koinInject<UserPreferences>()
 
@@ -395,6 +398,8 @@ fun BaseItemInfoRow(
 				mediaSource?.let { InfoRowMediaDetails(it) }
 			}
 		}
+
+		trailing()
 	}
 }
 
@@ -427,6 +432,15 @@ class BaseItemInfoRowView @JvmOverloads constructor(
 			_includeRuntime.value = value
 		}
 
+	private val _subtitlePath = MutableStateFlow<String?>(null)
+
+	/** Set to the video's path to show the Arabic subtitle badge at the end of the row. */
+	var subtitlePath: String?
+		get() = _subtitlePath.value
+		set(value) {
+			_subtitlePath.value = value
+		}
+
 	init {
 		isFocusable = false
 		descendantFocusability = FOCUS_BLOCK_DESCENDANTS
@@ -438,6 +452,12 @@ class BaseItemInfoRowView @JvmOverloads constructor(
 		val mediaSource by _mediaSource.collectAsState()
 		val includeRuntime by _includeRuntime.collectAsState()
 
-		item?.let { BaseItemInfoRow(it, mediaSource, includeRuntime) }
+		val subtitlePath by _subtitlePath.collectAsState()
+
+		item?.let {
+			BaseItemInfoRow(it, mediaSource, includeRuntime) {
+				rememberSubtitleState(subtitlePath)?.let { state -> SubtitleBadge(state) }
+			}
+		}
 	}
 }

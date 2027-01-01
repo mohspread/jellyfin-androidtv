@@ -742,4 +742,16 @@
     <string name="rec_unknown">Library status unknown</string>
     <string name="rec_back">Back</string>
     <string name="rec_no_player">No app can play this trailer.</string>
+    <string name="subtitle_settings">Subtitles</string>
+    <string name="arabic_subtitle_setting">Arabic subtitle badge</string>
+    <string name="arabic_subtitle_description">On movie and episode pages, when the subtitle helper on your home server knows the video</string>
+    <string name="arabic_subtitle_address">Subtitle helper address</string>
+    <string name="arabic_subtitle_address_default">Same computer as Jellyfin</string>
+    <string name="arabic_subtitle_address_hint">Leave empty to ask the Jellyfin computer on port 8787. Only home network addresses are used.</string>
+    <string name="arabic_subtitle_address_invalid">Enter an address on your home network, such as 192.168.1.10:8787.</string>
+    <string name="arabic_subtitles_badge" translatable="false">عربي</string>
+    <string name="arabic_subtitles_missing_badge">No عربي</string>
+    <string name="arabic_subtitles_ready">Arabic subtitles ready</string>
+    <string name="arabic_subtitles_checking">Arabic subtitles being checked</string>
+    <string name="arabic_subtitles_none">No Arabic subtitles</string>
 </resources>

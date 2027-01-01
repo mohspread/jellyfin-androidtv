@@ -20,12 +20,14 @@ import androidx.compose.ui.unit.sp
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.repository.Ratings
 import org.jellyfin.androidtv.data.repository.Recommendation
+import org.jellyfin.androidtv.data.repository.SubtitleState
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
 import org.jellyfin.androidtv.ui.base.button.ButtonDefaults
 import org.jellyfin.androidtv.ui.browsing.composable.inforow.CRITIC_RATING_FRESH
 import org.jellyfin.androidtv.ui.composable.AsyncImage
+import org.jellyfin.androidtv.ui.composable.SubtitleBadge
 import kotlin.math.roundToInt
 
 private val Background = Color(0xFF0B0B10)
@@ -38,6 +40,7 @@ internal fun RecommendationPage(
 	rating: Ratings?,
 	message: String?,
 	modifier: Modifier = Modifier,
+	subtitles: SubtitleState? = null,
 	buttons: @Composable RowScope.() -> Unit,
 ) = Box(modifier.fillMaxSize().background(Background)) {
 	item.backdrop?.let {
@@ -65,7 +68,8 @@ internal fun RecommendationPage(
 					Modifier.border(1.dp, Color.White.copy(alpha = .4f), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
 					fontSize = 12.sp,
 				)
-				Text(item.facts, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text(item.facts, Modifier.weight(1f, fill = false), color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				subtitles?.let { SubtitleBadge(it) }
 			}
 			val critics = rating?.tomatoes?.removeSuffix("%")?.toFloatOrNull()
 			if (rating?.imdb != null || critics != null) Row(

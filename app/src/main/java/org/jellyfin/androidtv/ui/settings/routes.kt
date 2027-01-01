@@ -96,6 +96,7 @@ object Routes {
 	const val TRAKT = "/recommendations/trakt"
 	const val TMDB = "/recommendations/tmdb"
 	const val OMDB = "/recommendations/omdb"
+	const val SUBTITLE_ADDRESS = "/recommendations/subtitle-address"
 	const val HOME_NEXT_UP_CUTOFF = "/home/next-up-cutoff"
 	const val LIVETV_GUIDE_FILTERS = "/livetv/guide/filters"
 	const val LIVETV_GUIDE_OPTIONS = "/livetv/guide/options"
@@ -226,6 +227,7 @@ val routes = mapOf<String, RouteComposable>(
 	Routes.TRAKT to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsTraktScreen() },
 	Routes.TMDB to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsTmdbScreen() },
 	Routes.OMDB to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsTmdbScreen(omdb = true) },
+	Routes.SUBTITLE_ADDRESS to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsSubtitleAddressScreen() },
 	Routes.HOME_NEXT_UP_CUTOFF to {
 		SettingsHomeNextUpCutoffScreen()
 	},

@@ -15,6 +15,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.HttpMethod
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import java.io.File
@@ -345,7 +346,17 @@ class RecommendationRepository(
 		}
 	}
 
-	internal suspend fun missing(owner: Session, item: Recommendation) = match(owner, item) == Match(null)
+	/** Where the server keeps the video of an owned movie, when it says. */
+	internal suspend fun videoPath(owner: Session, id: UUID) = withContext(Dispatchers.IO) {
+		if (!active(owner)) return@withContext null
+		try {
+			api.userLibraryApi.getItem(itemId = id, userId = owner.userId).content.mediaSources?.firstOrNull()?.path
+		} catch (e: CancellationException) {
+			throw e
+		} catch (_: Exception) {
+			null
+		}
+	}
 
 	internal suspend fun match(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
 		if (!active(owner)) return@withContext null

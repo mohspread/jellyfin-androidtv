@@ -1,9 +1,11 @@
 package org.jellyfin.androidtv.ui.presentation
 
 import android.view.ViewGroup
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.leanback.widget.RowPresenter
 import org.jellyfin.androidtv.ui.DetailRowView
+import org.jellyfin.androidtv.ui.browsing.composable.inforow.BaseItemInfoRowView
 import org.jellyfin.androidtv.ui.itemdetail.MyDetailsOverviewRow
 import org.jellyfin.androidtv.util.InfoLayoutHelper
 import org.jellyfin.androidtv.util.MarkdownRenderer
@@ -21,7 +23,13 @@ class MyDetailsOverviewRowPresenter(
 		fun setItem(row: MyDetailsOverviewRow) {
 			setTitle(row.item.name)
 
-			InfoLayoutHelper.addInfoRow(view.context, row.item, row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex), binding.fdMainInfoRow, false)
+			val mediaSource = row.item.mediaSources?.getOrNull(row.selectedMediaSourceIndex)
+			InfoLayoutHelper.addInfoRow(view.context, row.item, mediaSource, binding.fdMainInfoRow, false)
+			// Only videos that can be played from this page get the subtitle badge.
+			val video = row.item.type == BaseItemKind.MOVIE || row.item.type == BaseItemKind.EPISODE
+			binding.fdMainInfoRow.children.filterIsInstance<BaseItemInfoRowView>().forEach {
+				it.subtitlePath = if (video) (mediaSource ?: row.item.mediaSources?.firstOrNull())?.path else null
+			}
 			binding.fdGenreRow.text = row.item.genres?.joinToString(" / ")
 
 			binding.infoTitle1.text = row.infoItem1?.label

@@ -116,6 +116,27 @@ fun SettingsRecommendationsScreen() {
 			)
 		}
 
+		item { ListSection(headingContent = { Text(stringResource(R.string.subtitle_settings)) }) }
+		item {
+			var enabled by rememberPreference(preferences, UserPreferences.arabicSubtitleBadge)
+			ListButton(
+				headingContent = { Text(stringResource(R.string.arabic_subtitle_setting)) },
+				captionContent = { Text(stringResource(R.string.arabic_subtitle_description)) },
+				trailingContent = { Checkbox(checked = enabled) },
+				onClick = { enabled = !enabled },
+				modifier = Modifier.focusKey("arabic_subtitle_badge"),
+			)
+		}
+		item {
+			val address by rememberPreference(preferences, UserPreferences.arabicSubtitleAddress)
+			ListButton(
+				headingContent = { Text(stringResource(R.string.arabic_subtitle_address)) },
+				captionContent = { Text(address.ifEmpty { stringResource(R.string.arabic_subtitle_address_default) }, maxLines = 1) },
+				onClick = { router.push(Routes.SUBTITLE_ADDRESS) },
+				modifier = Modifier.focusKey(Routes.SUBTITLE_ADDRESS),
+			)
+		}
+
 		item { ListSection(headingContent = { Text(stringResource(R.string.add_to_library_settings)) }) }
 		item {
 			ListButton(
