@@ -24,6 +24,7 @@ import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemMutationRepositoryImpl
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepositoryImpl
+import org.jellyfin.androidtv.data.repository.SubtitleStatus
 import org.jellyfin.androidtv.data.repository.TraktRatingRepository
 import org.jellyfin.androidtv.data.repository.RecommendationRepository
 import org.jellyfin.androidtv.data.repository.TraktRatingRepositoryImpl
@@ -150,6 +151,7 @@ val appModule = module {
 	single<UserRepository> { UserRepositoryImpl() }
 	single<TraktRatingRepository> { TraktRatingRepositoryImpl(get(), get(), get()) }
 	single { RecommendationRepository(androidContext(), get(), get(), get()) }
+	single { SubtitleStatus() }
 	single<UserViewsRepository> { UserViewsRepositoryImpl(get()) }
 	single<NotificationsRepository> { NotificationsRepositoryImpl(get(), get()) }
 	single<ItemMutationRepository> { ItemMutationRepositoryImpl(get(), get(), get()) }
