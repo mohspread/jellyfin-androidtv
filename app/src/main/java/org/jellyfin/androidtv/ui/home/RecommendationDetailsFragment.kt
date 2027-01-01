@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -55,14 +56,14 @@ class RecommendationDetailsFragment : Fragment() {
 					value = repository.missing(owner, movie)
 				}
 				ProvideTextStyle(JellyfinTheme.typography.default.copy(color = Color.White)) {
-					Details(movie, missing, remember { RadarrStore(requireContext(), owner, repository, movie.series) })
+					Details(movie, missing, remember { RecommendationActions(this@RecommendationDetailsFragment, owner, movie, true) }, remember { RadarrStore(requireContext(), owner, repository, movie.series) })
 				}
 			}
 		}
 	}
 
 	@Composable
-	private fun Details(item: Recommendation, missing: Boolean, store: RadarrStore) {
+	private fun Details(item: Recommendation, missing: Boolean, actions: RecommendationActions, store: RadarrStore) {
 		val scope = rememberCoroutineScope()
 		var status by remember { mutableIntStateOf(0) }
 		val adding = status == R.string.radarr_adding
@@ -86,7 +87,13 @@ class RecommendationDetailsFragment : Fragment() {
 			}
 			LaunchedEffect(first) { first.requestFocus() }
 		}
-		Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+		Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
+			val key = it.nativeKeyEvent
+			if (key.keyCode != android.view.KeyEvent.KEYCODE_MENU) false else {
+				if (key.action == android.view.KeyEvent.ACTION_UP) actions.menu()
+				true
+			}
+		}, contentAlignment = Alignment.Center) {
 			item.backdrop?.let {
 				AsyncImage(Modifier.fillMaxSize(), "https://image.tmdb.org/t/p/w1280$it", scaleType = ImageView.ScaleType.CENTER_CROP)
 			}
@@ -98,8 +105,18 @@ class RecommendationDetailsFragment : Fragment() {
 				AsyncImage(Modifier.size(180.dp, 270.dp).background(Color.DarkGray), item.poster?.let { "https://image.tmdb.org/t/p/w342$it" })
 				Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 					Text(listOfNotNull(item.title, item.year).joinToString("  "), fontSize = 26.sp, maxLines = 2)
+					item.imdb?.let { id ->
+						val ratings by remember(id) { repository.ratings(listOf(id)) }.collectAsState(emptyMap())
+						val values = ratings[id]
+						val line = listOfNotNull(
+							values?.imdb?.let { stringResource(R.string.rating_imdb, it) },
+							values?.tomatoes?.let { stringResource(R.string.rating_tomatoes, it) },
+						).joinToString("    ")
+						if (line.isNotEmpty()) Text(line, color = Color.White, maxLines = 1)
+					}
+					if (item.reasons.isNotEmpty()) Text("Because you liked " + item.reasons.joinToString(" and "), maxLines = 1, overflow = TextOverflow.Ellipsis)
 					if (missing) Text(stringResource(R.string.rec_missing), Modifier.background(Color.DarkGray).padding(6.dp))
-					item.overview?.let { Text(it, maxLines = 6, overflow = TextOverflow.Ellipsis) }
+					item.overview?.let { Text(it, Modifier.weight(1f, fill = false), maxLines = 6, overflow = TextOverflow.Ellipsis) }
 					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						item.trailer?.let { id ->
 							Button(onClick = { StreamTrailerActivity.open(requireContext(), id) }, modifier = Modifier.focusRequester(focus)) {
@@ -116,6 +133,10 @@ class RecommendationDetailsFragment : Fragment() {
 								Text(stringResource(if (adding) R.string.radarr_adding else R.string.radarr_add))
 							}
 						}
+					}
+					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+						Button(onClick = { actions.choose(true) }) { Text("Mark as watched") }
+						Button(onClick = { actions.choose(false) }) { Text("Not interested") }
 					}
 					if (status != 0 && !adding) Text(stringResource(store.message(status)))
 				}

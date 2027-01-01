@@ -1,6 +1,10 @@
 package org.jellyfin.androidtv.ui.playback.rating
 
 import android.content.Context
+import android.os.Bundle
+import org.jellyfin.androidtv.auth.repository.SessionRepository
+import org.jellyfin.androidtv.data.repository.Recommendation
+import org.jellyfin.androidtv.data.repository.RecommendationRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -25,7 +29,7 @@ import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
-data class MovieRatingItem(val movie: BaseItemDto, val title: String, val logo: JellyfinImage?)
+data class MovieRatingItem(val movie: BaseItemDto?, val title: String, val logo: JellyfinImage?)
 
 data class MovieRatingState(
 	val item: MovieRatingItem? = null,
@@ -39,15 +43,26 @@ class MovieRatingViewModel(
 	private val context: Context,
 	private val api: ApiClient,
 	private val ratings: TraktRatingRepository,
+	private val recommendations: RecommendationRepository,
+	sessions: SessionRepository,
 ) : ViewModel() {
+	private val owner = sessions.currentSession.value
+	private var external: Recommendation? = null
 	private val current = MutableStateFlow(MovieRatingState())
 	val state = current.asStateFlow()
 	private var timeout: Job? = null
 	private var handled = false
 
-	fun load(id: UUID?) {
+	fun load(id: UUID?, args: Bundle? = null) {
 		if (timeout != null) return
-		if (id == null) return skip()
+		if (id == null) {
+			if (owner == null || args == null || args.getInt("tmdb") <= 0 ||
+				args.getString("server") != owner.serverId.toString() || args.getString("user") != owner.userId.toString()) return skip()
+			val title = args.getString("title").orEmpty()
+			external = Recommendation(args.getBoolean("series"), args.getInt("tmdb"), title)
+			current.value = MovieRatingState(MovieRatingItem(null, title, null))
+			return onInput()
+		}
 		onInput()
 		viewModelScope.launch {
 			try {
@@ -80,7 +95,11 @@ class MovieRatingViewModel(
 		timeout?.cancel()
 		current.value = current.value.copy(submitting = true, error = null)
 		viewModelScope.launch {
-			val result = ratings.rate(item.movie.id, rating)
+			val result = when {
+				owner == null || !recommendations.active(owner) -> RatingResult.FAILURE
+				item.movie != null -> ratings.rate(item.movie.id, rating)
+				else -> recommendations.sync(owner, checkNotNull(external), rating)
+			}
 			if (current.value.finished) return@launch
 			val error = when (result) {
 				RatingResult.SUCCESS -> null

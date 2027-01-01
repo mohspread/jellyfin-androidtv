@@ -18,6 +18,7 @@ interface ItemMutationRepository {
 class ItemMutationRepositoryImpl(
 	private val api: ApiClient,
 	private val dataRefreshService: DataRefreshService,
+	private val recommendations: RecommendationRepository,
 ) : ItemMutationRepository {
 	override suspend fun setFavorite(item: UUID, favorite: Boolean): UserItemDataDto {
 		val response by when {
@@ -35,6 +36,8 @@ class ItemMutationRepositoryImpl(
 			else -> withContext(Dispatchers.IO) { api.playStateApi.markUnplayedItem(itemId = item) }
 		}
 
+		if (!played) recommendations.unmarked()
+		recommendations.refreshNow()
 		return response
 	}
 }

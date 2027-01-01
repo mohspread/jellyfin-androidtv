@@ -717,6 +717,10 @@
     <string name="recommendations">Recommended for you</string>
     <string name="tmdb_key">TMDB API key</string>
     <string name="tmdb_hint">Enter a new API key or read token. Save an empty field to clear it.</string>
+    <string name="omdb_key">Movie ratings (OMDb)</string>
+    <string name="omdb_hint">Get a free API key from omdbapi.com. Save an empty field to clear it.</string>
+    <string name="rating_imdb">IMDb %1$s</string>
+    <string name="rating_tomatoes">Rotten Tomatoes %1$s</string>
     <string name="tmdb_set">Set</string>
     <string name="tmdb_unset">Not set</string>
     <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>

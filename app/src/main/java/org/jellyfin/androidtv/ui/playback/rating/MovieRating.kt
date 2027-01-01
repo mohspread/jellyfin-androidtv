@@ -12,3 +12,6 @@ fun shouldRateMovie(
 	duration: Long,
 ): Boolean = enabled && type == BaseItemKind.MOVIE &&
 	(completed || (duration > 0 && position >= duration - duration / 10))
+
+internal fun shouldRateMark(enabled: Boolean, type: BaseItemKind, marked: Boolean, succeeded: Boolean) =
+	enabled && marked && succeeded && (type == BaseItemKind.MOVIE || type == BaseItemKind.SERIES)

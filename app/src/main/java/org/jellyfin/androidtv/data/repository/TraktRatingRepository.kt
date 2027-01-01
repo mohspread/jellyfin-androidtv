@@ -22,6 +22,7 @@ interface TraktRatingRepository {
 class TraktRatingRepositoryImpl(
 	private val api: ApiClient,
 	private val sessions: SessionRepository,
+	private val recommendations: RecommendationRepository,
 ) : TraktRatingRepository {
 	override suspend fun rate(itemId: UUID, rating: Int): RatingResult {
 		if (rating !in 1..10) return RatingResult.FAILURE
@@ -34,7 +35,7 @@ class TraktRatingRepositoryImpl(
 					pathParameters = mapOf("userId" to userId, "itemId" to itemId),
 					queryParameters = mapOf("rating" to rating),
 				)
-				interpretRating(response.status, response.body.decodeToString())
+				interpretRating(response.status, response.body.decodeToString()).also { if (it == RatingResult.SUCCESS) recommendations.refreshNow() }
 			}
 		} catch (e: CancellationException) {
 			throw e
@@ -53,8 +54,11 @@ internal fun interpretRating(status: Int, body: String?): RatingResult = when {
 	else -> try {
 		val root = Json.parseToJsonElement(body) as? JsonObject
 		val added = root?.get("added") as? JsonObject
-		val movies = added?.get("movies") as? JsonPrimitive
-		if (movies != null && !movies.isString && (movies.intOrNull ?: 0) >= 1) RatingResult.SUCCESS
+		val accepted = listOf("movies", "shows").any { type ->
+			val count = added?.get(type) as? JsonPrimitive
+			count != null && !count.isString && (count.intOrNull ?: 0) >= 1
+		}
+		if (accepted) RatingResult.SUCCESS
 		else RatingResult.FAILURE
 	} catch (_: IllegalArgumentException) {
 		RatingResult.FAILURE

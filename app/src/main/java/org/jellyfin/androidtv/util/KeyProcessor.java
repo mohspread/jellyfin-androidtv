@@ -316,10 +316,10 @@ public class KeyProcessor {
                     toggleFavorite(activity, item.getId(), false);
                     return true;
                 case MENU_MARK_PLAYED:
-                    togglePlayed(activity, item.getId(), true);
+                    KeyProcessorHelperKt.togglePlayed(activity, item, true);
                     return true;
                 case MENU_UNMARK_PLAYED:
-                    togglePlayed(activity, item.getId(), false);
+                    KeyProcessorHelperKt.togglePlayed(activity, item, false);
                     return true;
                 case MENU_GOTO_NOW_PLAYING:
                     navigationRepository.getValue().navigate(Destinations.INSTANCE.getNowPlaying());
@@ -346,15 +346,6 @@ public class KeyProcessor {
             return false;
         }
     };
-
-    private void togglePlayed(LifecycleOwner lifecycleOwner, UUID itemId, boolean played) {
-
-        CoroutineUtils.runOnLifecycle(lifecycleOwner.getLifecycle(), (scope, continuation) ->
-                itemMutationRepository.getValue().setPlayed(itemId, played, continuation)
-        );
-
-        customMessageRepository.getValue().pushMessage(CustomMessage.RefreshCurrentItem.INSTANCE);
-    }
 
     private void toggleFavorite(LifecycleOwner lifecycleOwner, UUID itemId, boolean favorite) {
         CoroutineUtils.runOnLifecycle(lifecycleOwner.getLifecycle(), (scope, continuation) ->

@@ -65,8 +65,12 @@ internal class Tmdb {
 	private suspend fun request(item: Recommendation, key: String) = suspendCancellableCoroutine { continuation ->
 		val path = if (item.series) "tv" else "movie"
 		val url = HttpUrl.Builder().scheme("https").host("api.themoviedb.org")
-			.addPathSegments("3/$path/${item.tmdb}").addQueryParameter("append_to_response", "videos")
+			.addPathSegments("3/$path/${item.tmdb}").addQueryParameter("append_to_response", "videos,external_ids")
 		val request = Request.Builder()
+		if (key.any { it.code !in 33..126 }) {
+			continuation.resume(ResultList(problem = Problem.KEY))
+			return@suspendCancellableCoroutine
+		}
 		if (key.startsWith("eyJ") && key.contains('.')) request.header("Authorization", "Bearer $key")
 		else url.addQueryParameter("api_key", key)
 		val call = client.newCall(request.url(url.build()).build())

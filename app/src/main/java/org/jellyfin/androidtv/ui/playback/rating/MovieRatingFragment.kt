@@ -71,7 +71,7 @@ class MovieRatingFragment : Fragment() {
 		val state by model.state.collectAsState()
 		BackHandler { model.skip() }
 
-		LaunchedEffect(model) { model.load(arguments?.getString(ITEM)?.toUUIDOrNull()) }
+		LaunchedEffect(model) { model.load(arguments?.getString(ITEM)?.toUUIDOrNull(), arguments) }
 		LaunchedEffect(state.finished) {
 			if (model.consumeExit()) {
 				if (state.saved) Toast.makeText(requireContext(), R.string.trakt_rating_saved, Toast.LENGTH_SHORT).show()
@@ -103,7 +103,7 @@ private fun MovieRatingScreen(state: MovieRatingState, model: MovieRatingViewMod
 	val skipFocus = remember { FocusRequester() }
 	LaunchedEffect(item) {
 		if (item == null) skipFocus.requestFocus()
-		else background.setBackground(item.movie)
+		else item.movie?.let { background.setBackground(it) }
 	}
 
 	Box(Modifier.fillMaxSize().onPreviewKeyEvent {

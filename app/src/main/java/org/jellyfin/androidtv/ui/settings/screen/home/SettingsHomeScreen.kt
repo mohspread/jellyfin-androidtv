@@ -47,12 +47,24 @@ fun SettingsHomeScreen() {
 			)
 		}
 		item {
+			ListButton(headingContent = { Text("Trakt") }, onClick = { router.push(Routes.TRAKT) }, modifier = Modifier.focusKey(Routes.TRAKT))
+		}
+		item {
 			val configured by produceState(false) { value = recommendations.configured() }
 			ListButton(
 				headingContent = { Text(stringResource(R.string.tmdb_key)) },
 				captionContent = { Text(stringResource(if (configured) R.string.tmdb_set else R.string.tmdb_unset)) },
 				onClick = { router.push(Routes.TMDB) },
 				modifier = Modifier.focusKey(Routes.TMDB),
+			)
+		}
+		item {
+			val configured by produceState(false) { value = recommendations.configured(omdb = true) }
+			ListButton(
+				headingContent = { Text(stringResource(R.string.omdb_key)) },
+				captionContent = { Text(stringResource(if (configured) R.string.tmdb_set else R.string.tmdb_unset)) },
+				onClick = { router.push(Routes.OMDB) },
+				modifier = Modifier.focusKey(Routes.OMDB),
 			)
 		}
 

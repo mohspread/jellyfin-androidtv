@@ -23,6 +23,7 @@ import java.time.Instant
 class ReportingHelper(
 	private val dataRefreshService: DataRefreshService,
 	private val api: ApiClient,
+	private val recommendations: org.jellyfin.androidtv.data.repository.RecommendationRepository,
 ) {
 	fun reportStart(
 		lifecycleOwner: LifecycleOwner,
@@ -102,6 +103,7 @@ class ReportingHelper(
 			Timber.i("Reporting ${item.name} playback stopped at $position")
 			runCatching {
 				api.playStateApi.reportPlaybackStopped(info)
+				if (item.type == BaseItemKind.MOVIE || item.type == BaseItemKind.EPISODE) recommendations.refreshNow()
 			}.onFailure { error -> Timber.e(error, "Failed to report stopped playback!") }
 		}
 

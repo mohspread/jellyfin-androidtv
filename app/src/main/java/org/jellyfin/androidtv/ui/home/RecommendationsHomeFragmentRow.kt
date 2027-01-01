@@ -2,8 +2,12 @@ package org.jellyfin.androidtv.ui.home
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import androidx.leanback.widget.HorizontalGridView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -20,6 +24,8 @@ import coil3.ImageLoader
 import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.target
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import org.jellyfin.androidtv.auth.repository.Session
@@ -33,7 +39,7 @@ import org.jellyfin.androidtv.ui.presentation.CardPresenter
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
 import kotlin.math.roundToInt
 
-private data class Card(val item: Recommendation?, val match: Match?, val message: String? = null)
+private data class Card(val item: Recommendation?, val match: Match?, val message: String? = null, val rating: String? = null)
 
 internal class RecommendationsHomeFragmentRow(
 	private val fragment: HomeRowsFragment,
@@ -44,7 +50,7 @@ internal class RecommendationsHomeFragmentRow(
 	private val libraryRow: Row?,
 	private val isSpecial: (Row) -> Boolean,
 ) : HomeFragmentRow {
-	private val cards = MutableObjectAdapter<Card>(PosterPresenter(loader))
+	private val cards = MutableObjectAdapter<Card>(PosterPresenter(loader, ::menu))
 	private var owner: Session? = null
 
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
@@ -69,6 +75,20 @@ internal class RecommendationsHomeFragmentRow(
 				update(emptyList())
 				if (session == null) return@collectLatest
 				fragment.repeatOnLifecycle(Lifecycle.State.STARTED) {
+					val ids = MutableStateFlow(emptyList<String>())
+					var ratings = emptyMap<String, Ratings>()
+					var items = emptyList<Card>()
+					fun render() = update(items.map { it.copy(rating = ratings[it.item?.imdb]?.imdb) })
+					launch {
+						ids.collectLatest ratingsBatch@ { current ->
+							if (current.isEmpty()) return@ratingsBatch
+							awaitFrame()
+							repository.ratings(current).collect { values ->
+								ratings = values
+								if (repository.active(session)) render()
+							}
+						}
+					}
 					repository.rows(session).collect { (result, library) ->
 						if (!repository.active(session)) return@collect
 						val message = when (result.problem) {
@@ -77,12 +97,28 @@ internal class RecommendationsHomeFragmentRow(
 							Problem.LINK -> R.string.trakt_link
 							else -> null
 						}
-						if (message != null) update(listOf(Card(null, null, context.getString(message))))
-						else update(result.items.map { Card(it, library.match(it)) })
+						items = if (message != null) listOf(Card(null, null, context.getString(message)))
+						else result.items.map { Card(it, library.match(it)) }
+						render()
+						ids.value = result.items.mapNotNull { it.imdb }
 					}
 				}
 			}
 		}
+	}
+
+	private fun menu(card: Card, view: View): Boolean {
+		val item = card.item ?: return false
+		val session = owner ?: return false
+		if (!repository.active(session)) return false
+		RecommendationActions(fragment, session, item, false) {
+			val grid = view.parent as? HorizontalGridView
+			val position = cards.indexOfFirst { it.item?.identity == item.identity }
+			if (grid != null && position >= 0 && cards.size() > 1) {
+				grid.selectedPosition = if (position + 1 < cards.size()) position + 1 else position - 1
+			}
+		}.menu()
+		return true
 	}
 
 	fun click(value: Any?) {
@@ -95,13 +131,15 @@ internal class RecommendationsHomeFragmentRow(
 	}
 }
 
-private class PosterPresenter(private val loader: ImageLoader) : Presenter() {
+private class PosterPresenter(private val loader: ImageLoader, private val menu: (Card, View) -> Boolean) : Presenter() {
 	private class Holder(val root: FrameLayout) : ViewHolder(root) {
 		private val context = root.context
 		fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
 		val poster = ImageView(context)
 		val title = TextView(context)
 		val badge = TextView(context)
+		val rating = TextView(context)
+		var posterPath: String? = null
 		var request: Disposable? = null
 
 		init {
@@ -125,6 +163,16 @@ private class PosterPresenter(private val loader: ImageLoader) : Presenter() {
 			badge.setBackgroundColor(0xdd171717.toInt())
 			badge.setPadding(dp(4), dp(3), dp(4), dp(3))
 			root.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+			rating.textSize = 10f
+			rating.maxLines = 1
+			rating.gravity = Gravity.CENTER
+			rating.setTextColor(Color.WHITE)
+			rating.setPadding(dp(3), dp(3), dp(3), dp(3))
+			rating.background = GradientDrawable().apply {
+				setColor(0xdd171717.toInt())
+				cornerRadius = dp(4).toFloat()
+			}
+			root.addView(rating, FrameLayout.LayoutParams(dp(42), -2, Gravity.TOP or Gravity.LEFT))
 		}
 	}
 
@@ -134,6 +182,14 @@ private class PosterPresenter(private val loader: ImageLoader) : Presenter() {
 		val card = item as Card
 		with(viewHolder as Holder) {
 			val context = root.context
+			root.setOnLongClickListener { menu(card, it) }
+			root.setOnKeyListener { view, key, event ->
+				if (key != KeyEvent.KEYCODE_MENU) false
+				else {
+					if (event.action == KeyEvent.ACTION_UP) menu(card, view)
+					true
+				}
+			}
 			val data = card.item
 			val status = context.getString(when {
 				card.match == null -> R.string.rec_unknown
@@ -145,10 +201,19 @@ private class PosterPresenter(private val loader: ImageLoader) : Presenter() {
 			title.layoutParams = FrameLayout.LayoutParams(dp(if (data == null) 210 else 100), dp(if (data == null) 174 else 24)).apply {
 				topMargin = if (data == null) 0 else dp(150)
 			}
+			rating.isVisible = card.rating != null
+			rating.text = card.rating?.let { "★ $it" }
+			badge.layoutParams = (badge.layoutParams as FrameLayout.LayoutParams).apply {
+				gravity = Gravity.TOP or (if (card.rating == null) Gravity.END else Gravity.RIGHT)
+			}
+			badge.maxWidth = dp(if (card.rating == null) 100 else 56)
 			badge.text = status
 			badge.isVisible = card.match != null
-			root.contentDescription = card.message ?: listOfNotNull(data?.title, data?.year, status).joinToString(", ")
+			root.contentDescription = card.message ?: listOfNotNull(data?.title, data?.year, status,
+				card.rating?.let { context.getString(R.string.rating_imdb, it) }).joinToString(", ")
 			poster.isVisible = data != null
+			if (posterPath != null && posterPath == data?.poster) return
+			posterPath = data?.poster
 			request?.dispose()
 			poster.setImageResource(android.R.drawable.ic_menu_gallery)
 			data?.poster?.let { path ->
@@ -162,6 +227,9 @@ private class PosterPresenter(private val loader: ImageLoader) : Presenter() {
 	override fun onUnbindViewHolder(viewHolder: ViewHolder) {
 		with(viewHolder as Holder) {
 			request?.dispose()
+			root.setOnLongClickListener(null)
+			root.setOnKeyListener(null)
+			posterPath = null
 			poster.setImageDrawable(null)
 		}
 	}

@@ -7,6 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.constant.CustomMessage
+import org.jellyfin.androidtv.data.repository.CustomMessageRepository
+import org.jellyfin.androidtv.data.repository.ItemMutationRepository
+import org.jellyfin.androidtv.ui.playback.rating.confirmSeries
+import org.jellyfin.androidtv.ui.playback.rating.promptRating
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.UserItemDataDto
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.model.api.ItemFilter
@@ -56,5 +64,31 @@ fun FragmentActivity.playFirstUnwatchedItem(parentId: UUID) {
 				).show()
 			},
 		)
+	}
+}
+
+private val changing = mutableSetOf<UUID>()
+
+@JvmOverloads
+fun FragmentActivity.togglePlayed(item: BaseItemDto, played: Boolean, updated: (UserItemDataDto) -> Unit = {}) {
+	val mutations by inject<ItemMutationRepository>()
+	val messages by inject<CustomMessageRepository>()
+	confirmSeries(played && item.type == BaseItemKind.SERIES) {
+		if (!changing.add(item.id)) return@confirmSeries
+		lifecycleScope.launch {
+			val result = try {
+				mutations.setPlayed(item.id, played)
+			} catch (e: kotlinx.coroutines.CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				Toast.makeText(this@togglePlayed, "Could not update watched status", Toast.LENGTH_SHORT).show()
+				return@launch
+			} finally {
+				changing.remove(item.id)
+			}
+			updated(result)
+			messages.pushMessage(CustomMessage.RefreshCurrentItem)
+			if (played && result.played) promptRating(item.type, item.id)
+		}
 	}
 }

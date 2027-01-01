@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.jellyfin.androidtv.auth.repository.Session
+import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.SessionRepositoryState
 import org.jellyfin.sdk.api.client.ApiClient
@@ -23,9 +24,26 @@ class RecommendationRepository(
 	private val context: Context,
 	private val api: ApiClient,
 	private val sessions: SessionRepository,
+	private val preferences: UserPreferences,
 ) {
 	private val settings by lazy { context.getSharedPreferences("tmdb", Context.MODE_PRIVATE) }
+	private val accounts = java.util.concurrent.ConcurrentHashMap<String, TraktAccount>()
+	internal fun account(owner: Session): TraktAccount {
+		val id = "trakt-${owner.serverId}-${owner.userId}"
+		return accounts.getOrPut(id) {
+			TraktAccount({ settings.getString(id, null) }, { record ->
+				val changed = record.isNullOrEmpty() || settings.getString(id, null).isNullOrEmpty()
+				val edit = settings.edit().putString(id, record)
+				if (changed) edit.putString("$id-generation", UUID.randomUUID().toString())
+				check(edit.commit())
+				if (changed) revision.update { it + 1 }
+			})
+		}
+	}
+
 	private val tmdb = Tmdb()
+	private val omdb = Omdb()
+	private val ratingsRevision = MutableStateFlow(0)
 	private val revision = MutableStateFlow(0)
 	internal val keyRevision = revision.asStateFlow()
 	private val libraryChanges = MutableStateFlow(0)
@@ -43,7 +61,9 @@ class RecommendationRepository(
 	internal fun active(owner: Session) = sessions.state.value == SessionRepositoryState.READY &&
 		sessions.currentSession.value == owner
 
-	suspend fun configured() = withContext(Dispatchers.IO) { !settings.getString("key", null).isNullOrBlank() }
+	suspend fun configured(omdb: Boolean = false) = withContext(Dispatchers.IO) {
+		!settings.getString(if (omdb) "omdb" else "key", null).isNullOrBlank()
+	}
 
 	suspend fun save(input: String) = withContext(Dispatchers.IO) {
 		val key = input.trim()
@@ -53,11 +73,30 @@ class RecommendationRepository(
 		}
 	}
 
+	suspend fun saveOmdb(input: String) = withContext(Dispatchers.IO) {
+		settings.edit().putString("omdb", input.trim()).apply()
+		ratingsRevision.update { it + 1 }
+	}
+
+	@OptIn(ExperimentalCoroutinesApi::class)
+	internal fun ratings(ids: List<String>) = ratingsRevision.flatMapLatest {
+		omdb.load(context.cacheDir, ids, settings.getString("omdb", null).orEmpty())
+			.scan(emptyMap<String, Ratings>()) { values, entry -> values + entry }
+	}.catch { /* Optional ratings must never interrupt navigation or recommendations. */ }.flowOn(Dispatchers.IO)
+
+	internal fun unmarked() {
+		val owner = sessions.currentSession.value ?: return
+		removals.restore(preference(owner, "watch-"))
+	}
+
 	fun libraryChanged() {
 		libraryChanges.update { it + 1 }
 	}
 
-	private fun name(owner: Session) = cacheName(owner.serverId, owner.userId, settings.getString("revision", "").orEmpty())
+	private fun name(owner: Session): String {
+		val generation = settings.getString("trakt-${owner.serverId}-${owner.userId}-generation", "").orEmpty()
+		return cacheName(owner.serverId, owner.userId, settings.getString("revision", "").orEmpty() + generation)
+	}
 
 	private suspend fun read(name: String): RecommendationCache? = disk.withLock {
 		memory?.takeIf { it.first == name }?.let { return it.second }
@@ -111,19 +150,94 @@ class RecommendationRepository(
 		}
 	}
 
-	private suspend fun refresh(owner: Session, key: String): ResultList = coroutineScope {
+	private val refreshLock = Mutex()
+	private val settingsLock = Mutex()
+	private val updates = MutableStateFlow(0)
+	private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+	private var scheduled: Job? = null
+
+	private fun preference(owner: Session, field: String) = "$field-${owner.serverId}-${owner.userId}"
+	private fun values(owner: Session, field: String) = settings.getStringSet(preference(owner, field), null).orEmpty()
+
+	internal suspend fun languages(owner: Session) = withContext(Dispatchers.IO) { values(owner, "languages") }
+
+	internal suspend fun configure(owner: Session, field: String, values: Set<String>): Boolean =
+		settingsLock.withLock {
+			withContext(Dispatchers.IO) { store(owner, field, values) }
+		}
+
+	private fun store(owner: Session, field: String, values: Set<String>): Boolean {
+		if (!active(owner)) return false
+		val key = preference(owner, field)
+		val previous = settings.getStringSet(key, null)
+		if (!settings.edit().putStringSet(key, values).commit()) {
+			settings.edit().putStringSet(key, previous).apply()
+			return false
+		}
+		if (field == "hidden" && values.isEmpty()) removals.restore(preference(owner, "hide-"))
+		refreshNow()
+		return true
+	}
+
+	@Synchronized
+	fun refreshNow() {
+		val owner = sessions.currentSession.value ?: return
+		scheduled?.cancel()
+		scheduled = background.launch {
+			delay(800)
+			if (!active(owner)) return@launch
+			libraryChanged()
+			refreshLock.withLock {
+				lastAttempt = null
+				val name = name(owner)
+				read(name)?.let { write(name, it.copy(time = 0)) }
+				if (preferences[UserPreferences.showRecommendations]) recommendations(owner).collect()
+			}
+			updates.update { it + 1 }
+		}
+	}
+
+	private suspend fun refresh(owner: Session, key: String, cached: RecommendationCache?): ResultList = coroutineScope {
+		val excluded = values(owner, "hidden").toMutableSet()
+		val languages = values(owner, "languages")
+		val version = libraryChanges.value
+		val library = index(owner)
+		indexed = library?.let { Indexed(name(owner), version, it) }
+		fun eligible(item: Recommendation) = item.identity !in excluded && item.language !in languages && library?.played(item) != true
+		val account = account(owner)
+		var ranked = emptyList<Recommendation>()
+		if (account.state() == LoginState.ON) {
+			try {
+				ranked = Taste(account, context.cacheDir).load(excluded, languages, library)
+			} catch (e: CancellationException) {
+				throw e
+			} catch (_: Exception) {
+				if (cached != null && account.state() == LoginState.ON)
+					return@coroutineScope ResultList(cached.items.filter(::eligible), Problem.FAILURE)
+			}
+		}
+		if (ranked.size >= 20) {
+			val enriched = tmdb.load(ranked, key)
+			return@coroutineScope enriched.copy(items = enriched.items.filter(::eligible))
+		}
 		val movies = async { trakt(owner, false) }
 		val shows = trakt(owner, true)
 		val films = movies.await()
-		val items = interleave(films.items, shows.items)
+		if (cached != null && (films.problem == Problem.FAILURE || shows.problem == Problem.FAILURE))
+			return@coroutineScope ResultList(cached.items.filter(::eligible), Problem.FAILURE)
+		val items = interleave(
+			(ranked.filterNot { it.series } + films.items.filter(::eligible)).distinctBy { it.identity },
+			(ranked.filter { it.series } + shows.items.filter(::eligible)).distinctBy { it.identity },
+		)
 		if (items.isEmpty()) {
 			val problems = listOf(films.problem, shows.problem)
 			return@coroutineScope ResultList(problem = listOf(Problem.PLUGIN, Problem.LINK, Problem.FAILURE).firstOrNull { it in problems })
 		}
-		tmdb.load(items, key)
+		val enriched = tmdb.load(items, key)
+		enriched.copy(items = enriched.items.filter(::eligible))
 	}
 
-	// Only a new home collection can retry a failed or rate-limited refresh.
+	// Throttle failed attempts unless a user change explicitly invalidates them.
 	private fun recommendations(owner: Session) = flow {
 		val key = settings.getString("key", null)
 		if (key.isNullOrBlank()) {
@@ -142,11 +256,12 @@ class RecommendationRepository(
 			emit(previous.result)
 			return@flow
 		}
-		val result = refresh(owner, key)
+		val result = refresh(owner, key, cache)
 		currentCoroutineContext().ensureActive()
 		if (!active(owner) || name != name(owner)) return@flow
 		val display = when {
 			result.problem == Problem.KEY -> ResultList(problem = Problem.KEY)
+			result.problem == Problem.LIMITED && cache != null -> ResultList(cache.items)
 			result.items.isNotEmpty() -> {
 				// Keep previous artwork and trailers if the refresh only completed in part.
 				val items = if (result.problem == null) result.items else result.items.map { item ->
@@ -164,10 +279,43 @@ class RecommendationRepository(
 		emit(display)
 	}
 
-	internal suspend fun missing(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
+	private val removals = OptimisticRemoval()
+	private fun removalId(owner: Session, item: Recommendation, watched: Boolean) =
+		preference(owner, if (watched) "watch-" else "hide-") + item.identity
+
+	internal suspend fun act(owner: Session, item: Recommendation, watched: Boolean, action: suspend () -> Boolean) =
+		removals.save(removalId(owner, item, watched)) {
+			if (!active(owner)) return@save false
+			action().also { if (it) refreshNow() }
+		}
+
+	internal suspend fun hide(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
+		settingsLock.withLock { store(owner, "hidden", values(owner, "hidden") + item.identity) }
+	}
+
+	internal suspend fun sync(owner: Session, item: Recommendation, rating: Int? = null) = withContext(Dispatchers.IO) {
+		if (!active(owner)) return@withContext RatingResult.FAILURE
+		val account = account(owner)
+		if (account.state() != LoginState.ON) return@withContext RatingResult.ACCOUNT_NOT_LINKED
+		try {
+			if (account.sync(item, rating)) {
+				refreshNow()
+				RatingResult.SUCCESS
+			} else RatingResult.FAILURE
+		} catch (e: CancellationException) {
+			throw e
+		} catch (_: Exception) {
+			RatingResult.FAILURE
+		}
+	}
+
+	internal suspend fun missing(owner: Session, item: Recommendation) = match(owner, item) == Match(null)
+
+	internal suspend fun match(owner: Session, item: Recommendation) = withContext(Dispatchers.IO) {
+		if (!active(owner)) return@withContext null
 		val snapshot = indexed
 		val index = if (snapshot?.name == name(owner) && snapshot.version == libraryChanges.value) snapshot.index else index(owner)
-		index != null && index.find(item) == null
+		index.match(item)
 	}
 
 	private suspend fun index(owner: Session): LibraryIndex? = try {
@@ -180,10 +328,15 @@ class RecommendationRepository(
 				userId = owner.userId,
 				includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
 				recursive = true, fields = listOf(ItemFields.PROVIDER_IDS),
-				enableImages = false, enableUserData = false, enableTotalRecordCount = false,
+				enableImages = false, enableUserData = true, enableTotalRecordCount = false,
 				startIndex = offset, limit = 500,
 			).content.items
-			for (item in page) index.add(item.type == BaseItemKind.SERIES, item.id, item.providerIds.orEmpty())
+			for (item in page) {
+				val series = item.type == BaseItemKind.SERIES
+				val data = item.userData
+				val played = if (series && data?.unplayedItemCount != null) data.unplayedItemCount == 0 else data?.played == true
+				index.add(series, item.id, item.providerIds.orEmpty(), played)
+			}
 			offset += page.size
 		} while (page.size == 500)
 		index
@@ -194,21 +347,39 @@ class RecommendationRepository(
 	}
 
 	@OptIn(ExperimentalCoroutinesApi::class)
-	internal fun rows(owner: Session) = recommendations(owner).flatMapLatest { result ->
+	internal fun rows(owner: Session) = updates.flatMapLatest {
+		flow {
+			while (currentCoroutineContext().isActive) {
+				refreshLock.withLock { recommendations(owner).collect { emit(it) } }
+				val age = System.currentTimeMillis() - (read(name(owner))?.time ?: 0)
+				delay((12 * 60 * 60 * 1000L - age).coerceIn(300_001L, 12 * 60 * 60 * 1000L))
+			}
+		}
+	}.flatMapLatest { raw ->
+		val hidden = values(owner, "hidden")
+		val languages = values(owner, "languages")
+		val result = raw.copy(items = raw.items.filter { it.identity !in hidden && it.language !in languages })
 		if (result.items.isEmpty()) return@flatMapLatest flowOf<Pair<ResultList, LibraryIndex?>>(result to null)
 		val name = name(owner)
 		libraryChanges.transformLatest { version ->
 			val snapshot = indexed
 			if (snapshot?.name == name && snapshot.version == version) {
-				emit(result to snapshot.index)
+				emit(result.copy(items = result.items.filterNot(snapshot.index::played)) to snapshot.index)
 			} else {
-				emit(result to null)
+				// Show the previous library state while it updates, so tags and cards do not flicker.
+				val previous = snapshot?.takeIf { it.name == name }?.index
+				emit(result.copy(items = result.items.filterNot { previous?.played(it) == true }) to previous)
 				if (version > 0) delay(1000)
 				val updated = index(owner)
 				currentCoroutineContext().ensureActive()
 				indexed = updated?.let { Indexed(name, version, it) }
-				emit(result to updated)
+				val current = updated ?: previous
+				emit(result.copy(items = result.items.filterNot { current?.played(it) == true }) to current)
 			}
 		}
+	}.combine(removals.removed) { (result, library), removed ->
+		result.copy(items = result.items.filterNot {
+			removalId(owner, it, true) in removed || removalId(owner, it, false) in removed
+		}) to library
 	}.flowOn(Dispatchers.IO)
 }

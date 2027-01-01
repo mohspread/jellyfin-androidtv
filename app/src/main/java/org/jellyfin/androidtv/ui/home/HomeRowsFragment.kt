@@ -181,7 +181,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		lifecycleScope.launch {
 			lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
 				api.webSocket.subscribe<UserDataChangedMessage>()
-					.onEach { refreshRows(force = true, delayed = false) }
+					.onEach {
+						repository.refreshNow()
+						refreshRows(force = true, delayed = false)
+					}
 					.launchIn(this)
 
 				api.webSocket.subscribe<LibraryChangedMessage>()

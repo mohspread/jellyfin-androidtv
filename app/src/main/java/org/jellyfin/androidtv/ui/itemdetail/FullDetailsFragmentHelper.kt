@@ -16,6 +16,7 @@ import org.jellyfin.androidtv.ui.StreamTrailerActivity
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.util.TimeUtils
+import org.jellyfin.androidtv.util.togglePlayed
 import org.jellyfin.androidtv.util.apiclient.getSeriesOverview
 import org.jellyfin.androidtv.util.popupMenu
 import org.jellyfin.androidtv.util.sdk.TrailerUtils
@@ -127,14 +128,10 @@ fun FullDetailsFragment.toggleFavorite() {
 }
 
 fun FullDetailsFragment.togglePlayed() {
-	val itemMutationRepository by inject<ItemMutationRepository>()
 	val dataRefreshService by inject<DataRefreshService>()
-
-	lifecycleScope.launch {
-		val userData = itemMutationRepository.setPlayed(
-			item = mBaseItem.id,
-			played = !(mBaseItem.userData?.played ?: false)
-		)
+	val item = mBaseItem
+	requireActivity().togglePlayed(item, item.userData?.played != true) { userData ->
+		if (!isAdded || view == null || mBaseItem.id != item.id) return@togglePlayed
 		mBaseItem = mBaseItem.copyWithUserData(userData)
 		mWatchedToggleButton.isActivated = userData.played
 

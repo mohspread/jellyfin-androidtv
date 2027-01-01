@@ -54,6 +54,7 @@ class ExternalPlayerActivity : FragmentActivity() {
 
 	private val videoQueueManager by inject<VideoQueueManager>()
 	private val dataRefreshService by inject<DataRefreshService>()
+	private val recommendations by inject<org.jellyfin.androidtv.data.repository.RecommendationRepository>()
 	private val externalAppRepository by inject<ExternalAppRepository>()
 	private val api by inject<ApiClient>()
 
@@ -238,6 +239,7 @@ class ExternalPlayerActivity : FragmentActivity() {
 		}
 
 		// Update data refresh service
+		if (shouldPlayNext) recommendations.refreshNow()
 		dataRefreshService.lastPlayback = Instant.now()
 		when (item.type) {
 			BaseItemKind.MOVIE -> dataRefreshService.lastMoviePlayback = Instant.now()

@@ -16,13 +16,23 @@ internal data class Recommendation(
 	val backdrop: String? = null,
 	val overview: String? = null,
 	val trailer: String? = null,
+	val language: String? = null,
+	val reasons: List<String> = emptyList(),
 )
 
 internal enum class Problem { KEY, PLUGIN, LINK, FAILURE, LIMITED }
 internal data class ResultList(val items: List<Recommendation> = emptyList(), val problem: Problem? = null)
 
-private fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-private fun JsonObject.number(name: String) = text(name)?.toIntOrNull()?.takeIf { it > 0 }
+internal fun JsonObject.text(name: String) = (get(name) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+internal fun JsonObject.number(name: String) = text(name)?.toIntOrNull()?.takeIf { it > 0 }
+
+internal fun JsonObject.recommendation(series: Boolean): Recommendation? {
+	val ids = get("ids") as? JsonObject ?: return null
+	return Recommendation(
+		series, ids.number("tmdb") ?: return null, text("title").orEmpty(),
+		number("year"), ids.text("imdb"), ids.number("tvdb"), language = text("language")?.lowercase(),
+	)
+}
 
 internal fun parseTrakt(series: Boolean, status: Int, body: String?): ResultList = when {
 	status == 404 -> ResultList(problem = Problem.PLUGIN)
@@ -30,12 +40,7 @@ internal fun parseTrakt(series: Boolean, status: Int, body: String?): ResultList
 	status == 204 || body.isNullOrBlank() || body.trim() == "null" -> ResultList(problem = Problem.LINK)
 	else -> try {
 		ResultList(Json.parseToJsonElement(body).jsonArray.mapNotNull {
-			val entry = it as? JsonObject ?: return@mapNotNull null
-			val ids = entry["ids"] as? JsonObject ?: return@mapNotNull null
-			Recommendation(
-				series, ids.number("tmdb") ?: return@mapNotNull null,
-				entry.text("title").orEmpty(), entry.number("year"), ids.text("imdb"), ids.number("tvdb")
-			)
+			(it as? JsonObject)?.recommendation(series)
 		})
 	} catch (_: IllegalArgumentException) {
 		ResultList(problem = Problem.FAILURE)
@@ -66,6 +71,8 @@ internal fun Recommendation.enrich(body: String): Recommendation {
 		}
 	}
 	return copy(
+		language = language ?: data.text("original_language")?.lowercase(),
+		imdb = imdb?.takeIf(imdbId::matches) ?: (data["external_ids"] as? JsonObject)?.text("imdb_id")?.takeIf(imdbId::matches),
 		title = data.text(if (series) "name" else "title") ?: title,
 		year = year ?: data.text(if (series) "first_air_date" else "release_date")?.take(4)?.toIntOrNull(),
 		poster = data.text("poster_path")?.takeIf(imagePath::matches),
@@ -78,7 +85,12 @@ internal fun Recommendation.enrich(body: String): Recommendation {
 internal class LibraryIndex {
 	private val ids = HashMap<String, UUID>()
 
-	fun add(series: Boolean, item: UUID, providers: Map<String, String?>) {
+	private val watched = mutableSetOf<UUID>()
+
+	fun played(item: Recommendation) = find(item) in watched
+
+	fun add(series: Boolean, item: UUID, providers: Map<String, String?>, played: Boolean = false) {
+		if (played) watched.add(item)
 		for ((provider, value) in providers) {
 			if (value.isNullOrBlank()) continue
 			val name = provider.lowercase()
