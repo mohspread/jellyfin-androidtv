@@ -89,11 +89,13 @@ object Routes {
 	const val LIBRARIES_DISPLAY_GRID = "/libraries/display/{itemId}/{displayPreferencesId}/grid"
 	const val HOME = "/home"
 	const val HOME_SECTION = "/home/section/{index}"
-	const val RADARR = "/home/radarr"
-	const val SONARR = "/home/sonarr"
-	const val TRAKT = "/home/trakt"
-	const val TMDB = "/home/tmdb"
-	const val OMDB = "/home/omdb"
+	const val RECOMMENDATIONS = "/recommendations"
+	const val RECOMMENDATION_LANGUAGES = "/recommendations/languages"
+	const val RADARR = "/recommendations/radarr"
+	const val SONARR = "/recommendations/sonarr"
+	const val TRAKT = "/recommendations/trakt"
+	const val TMDB = "/recommendations/tmdb"
+	const val OMDB = "/recommendations/omdb"
 	const val HOME_NEXT_UP_CUTOFF = "/home/next-up-cutoff"
 	const val LIVETV_GUIDE_FILTERS = "/livetv/guide/filters"
 	const val LIVETV_GUIDE_OPTIONS = "/livetv/guide/options"
@@ -217,6 +219,8 @@ val routes = mapOf<String, RouteComposable>(
 	Routes.HOME_SECTION to { context ->
 		SettingsHomeSectionScreen(context.parameters["index"]?.toInt()!!)
 	},
+	Routes.RECOMMENDATIONS to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRecommendationsScreen() },
+	Routes.RECOMMENDATION_LANGUAGES to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRecommendationLanguagesScreen() },
 	Routes.RADARR to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRadarrScreen() },
 	Routes.SONARR to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsRadarrScreen(sonarr = true) },
 	Routes.TRAKT to { org.jellyfin.androidtv.ui.settings.screen.home.SettingsTraktScreen() },

@@ -85,18 +85,6 @@ fun SettingsPlaybackScreen() {
 		}
 
 		item {
-			var enabled by rememberPreference(userPreferences, UserPreferences.traktRatingPromptEnabled)
-			ListButton(
-				leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
-				headingContent = { Text(stringResource(R.string.trakt_rating_setting)) },
-				captionContent = { Text(stringResource(R.string.trakt_rating_description)) },
-				trailingContent = { Checkbox(checked = enabled) },
-				onClick = { enabled = !enabled },
-				modifier = Modifier.focusKey("trakt_rating_prompt_enabled")
-			)
-		}
-
-		item {
 			var stillWatchingBehavior by rememberPreference(userPreferences, UserPreferences.stillWatchingBehavior)
 			ListButton(
 				leadingContent = { Icon(painterResource(R.drawable.ic_zzz), contentDescription = null) },

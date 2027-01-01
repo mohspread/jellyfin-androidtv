@@ -54,7 +54,7 @@ internal class RecommendationActions(
 						else when (repository.sync(owner, item)) {
 							RatingResult.SUCCESS -> true
 							RatingResult.ACCOUNT_NOT_LINKED -> {
-								message = "Connect Trakt in Settings → Home → Trakt to mark titles outside your library."
+								message = "Connect Trakt in Settings → Recommendations & Trakt to mark titles outside your library."
 								false
 							}
 							else -> false

@@ -703,8 +703,8 @@
     <string name="eac3_atmos">DD+ Atmos</string>
     <string name="truehd_atmos">TrueHD Atmos</string>
     <string name="more">More</string>
-    <string name="trakt_rating_setting">Rate movies on Trakt</string>
-    <string name="trakt_rating_description">Ask for a rating after a movie. Requires the Trakt plugin on your server.</string>
+    <string name="trakt_rating_setting">Ask for a rating</string>
+    <string name="trakt_rating_description">After a movie, or when you mark a movie or series as watched. Titles in your library need the Trakt plugin on your server.</string>
     <string name="trakt_rating_heading">How was it?</string>
     <string name="trakt_rating_star">Rate %1$d out of 10</string>
     <string name="trakt_rating_value">%1$d/10</string>
@@ -726,6 +726,14 @@
     <string name="tmdb_required">Enter a valid TMDB API key in Home settings.</string>
     <string name="trakt_required">Install the Trakt plugin on your server.</string>
     <string name="trakt_link">Link your Trakt account on your server.</string>
+    <string name="recommended_movies">Recommended movies</string>
+    <string name="recommended_series">Recommended series</string>
+    <string name="recommendation_settings">Recommendations &amp; Trakt</string>
+    <string name="separate_recommendations">Separate movies and series</string>
+    <string name="separate_recommendations_description">Show recommendations in two rows</string>
+    <string name="add_to_library_settings">Add to Library</string>
+    <string name="service_keys">Keys</string>
+    <string name="rec_owned">Owned</string>
     <string name="rec_available">In library</string>
     <string name="rec_missing">Not in library</string>
     <string name="rec_unknown">Library status unknown</string>

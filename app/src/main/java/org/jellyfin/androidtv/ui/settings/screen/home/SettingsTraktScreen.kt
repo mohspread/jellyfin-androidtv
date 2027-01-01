@@ -2,7 +2,6 @@ package org.jellyfin.androidtv.ui.settings.screen.home
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
-import org.jellyfin.androidtv.ui.base.form.Checkbox
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.*
@@ -23,14 +22,12 @@ fun SettingsTraktScreen() {
 		val client = remember { TextFieldState() }
 		val redirect = remember { TextFieldState() }
 		val scope = rememberCoroutineScope()
-		var excluded by remember { mutableStateOf(emptySet<String>()) }
 		var status by remember { mutableStateOf("") }
 		var code by remember { mutableStateOf("") }
 		var busy by remember { mutableStateOf(false) }
 		var connected by remember { mutableStateOf(false) }
 		val revision by repository.keyRevision.collectAsState()
 		LaunchedEffect(account, revision) {
-			excluded = repository.languages(session)
 			val state = withContext(Dispatchers.IO) { account.state() }
 			status = state.message
 			connected = state == LoginState.ON
@@ -78,31 +75,6 @@ fun SettingsTraktScreen() {
 				item { CredentialField(redirect) { change() } }
 			}
 			item { ListButton(headingContent = { Text(if (connected) "Disconnect" else "Connect") }, onClick = { change() }) }
-			item { ListButton(headingContent = { Text("Refresh now") }, onClick = { repository.refreshNow() }) }
-			item { ListButton(headingContent = { Text("Show hidden titles again") }, onClick = {
-				scope.launch {
-					status = if (repository.configure(session, "hidden", emptySet())) "Hidden titles restored" else "Could not save"
-				}
-			}) }
-			item { ListSection(headingContent = { Text("Languages to leave out") }) }
-			for ((code, language) in excludedLanguages) item {
-				ListButton(headingContent = { Text(language) }, trailingContent = { Checkbox(checked = code in excluded) }, onClick = {
-					excluded = if (code in excluded) excluded - code else excluded + code
-					scope.launch {
-						if (!repository.configure(session, "languages", excluded)) {
-							excluded = repository.languages(session)
-							status = "Could not save"
-						}
-					}
-				})
-			}
 		}
 	}
 }
-
-private val excludedLanguages = mapOf(
-	"hi" to "Hindi", "ta" to "Tamil", "te" to "Telugu", "ml" to "Malayalam", "kn" to "Kannada",
-	"bn" to "Bengali", "pa" to "Punjabi", "mr" to "Marathi", "ur" to "Urdu", "ar" to "Arabic",
-	"tr" to "Turkish", "ko" to "Korean", "ja" to "Japanese", "zh" to "Chinese", "es" to "Spanish",
-	"fr" to "French", "de" to "German", "en" to "English",
-)

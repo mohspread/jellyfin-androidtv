@@ -12,6 +12,12 @@ class RecommendationTests : FunSpec({
 	val movie = Recommendation(false, 1, "Film", 2024, "tt1", 42)
 	val show = movie.copy(series = true)
 
+	test("label titles as movie or series, with or without a year") {
+		movie.kind shouldBe "Movie · 2024"
+		show.kind shouldBe "Series · 2024"
+		show.copy(year = null).kind shouldBe "Series"
+	}
+
 	test("parse optional and unknown Trakt fields, dropping missing ids") {
 		val body = """[null,{},{"ids":null},{"ids":{"tmdb":null}},
 			{"title":null,"year":null,"ids":{"tmdb":1,"slug":"x","imdb":null},"extra":true}]"""

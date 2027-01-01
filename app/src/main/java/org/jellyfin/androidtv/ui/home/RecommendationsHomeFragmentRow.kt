@@ -56,29 +56,47 @@ internal class RecommendationsHomeFragmentRow(
 	private val libraryRow: Row?,
 	private val isSpecial: (Row) -> Boolean,
 ) : HomeFragmentRow {
-	private val cards = MutableObjectAdapter<Card>(PosterPresenter(loader, ::menu))
+	private inner class Shelf(title: Int) {
+		val cards = MutableObjectAdapter<Card>(PosterPresenter(loader, ::menu))
+		val row = RecommendationsRow(HeaderItem(fragment.getString(title)), cards)
+	}
+
+	private val mixed by lazy { Shelf(R.string.recommendations) }
+	private val movies by lazy { Shelf(R.string.recommended_movies) }
+	private val series by lazy { Shelf(R.string.recommended_series) }
+	private fun shelf(card: Card) = listOf(mixed, movies, series).firstOrNull { card in it.cards }
 	private var owner: Session? = null
 
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
-		val row = RecommendationsRow(HeaderItem(context.getString(R.string.recommendations)), cards)
-		fun update(items: List<Card>) {
-			if (items.isEmpty()) rowsAdapter.remove(row)
-			cards.replaceAll(items, areItemsTheSame = { a, b ->
+		fun show(shelf: Shelf, items: List<Card>, above: Row?) {
+			if (items.isEmpty()) rowsAdapter.remove(shelf.row)
+			shelf.cards.replaceAll(items, areItemsTheSame = { a, b ->
 				a.item?.tmdb == b.item?.tmdb && a.item?.series == b.item?.series
 			})
-			if (items.isEmpty() || rowsAdapter.contains(row)) return
-			val anchor = libraryRow?.let(rowsAdapter::indexOf) ?: -1
+			if (items.isEmpty() || rowsAdapter.contains(shelf.row)) return
+			val anchor = above?.let(rowsAdapter::indexOf) ?: -1
 			val position = if (anchor >= 0) anchor + 1 else rowsAdapter.takeWhile(isSpecial).size
 			// Leanback tracks the selected child across range insertions.
-			rowsAdapter.add(position, row)
+			rowsAdapter.add(position, shelf.row)
+		}
+		var separate = false
+		fun update(items: List<Card>) {
+			// Setup messages have no title and always use the single row.
+			val (split, single) = items.partition { separate && it.item != null }
+			show(mixed, single, libraryRow)
+			show(movies, split.filter { it.item?.series == false }, libraryRow)
+			show(series, split.filter { it.item?.series == true }, movies.row.takeIf(rowsAdapter::contains) ?: libraryRow)
 		}
 
 		fragment.lifecycleScope.launch {
-			combine(repository.session, preferences.recommendationsEnabled, repository.keyRevision) { session, enabled, _ ->
-				session.takeIf { enabled }
-			}.collectLatest { session ->
+			combine(
+				repository.session, preferences.recommendationsEnabled, preferences.recommendationsSeparate, repository.keyRevision,
+			) { session, enabled, split, _ ->
+				session.takeIf { enabled } to split
+			}.collectLatest { (session, split) ->
 				owner = session
 				update(emptyList())
+				separate = split
 				if (session == null) return@collectLatest
 				fragment.repeatOnLifecycle(Lifecycle.State.STARTED) {
 					val ids = MutableStateFlow(emptyList<String>())
@@ -119,6 +137,7 @@ internal class RecommendationsHomeFragmentRow(
 		if (!repository.active(session)) return false
 		RecommendationActions(fragment, session, item, false) {
 			val grid = view.parent as? HorizontalGridView
+			val cards = shelf(card)?.cards ?: return@RecommendationActions
 			val position = cards.indexOfFirst { it.item?.identity == item.identity }
 			if (grid != null && position >= 0 && cards.size() > 1) {
 				grid.selectedPosition = if (position + 1 < cards.size()) position + 1 else position - 1
@@ -131,7 +150,7 @@ internal class RecommendationsHomeFragmentRow(
 		val card = value as? Card ?: return
 		val item = card.item ?: return
 		val session = owner ?: return
-		if (!repository.active(session) || !cards.contains(card)) return
+		if (!repository.active(session) || shelf(card) == null) return
 		navigation.navigate(card.match?.id?.let(Destinations::itemDetails)
 			?: Destinations.recommendation(session.serverId, session.userId, item.series, item.tmdb, card.match != null))
 	}
@@ -204,8 +223,13 @@ private class PosterPresenter(private val loader: ImageLoader, private val menu:
 		fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
 		val poster = ImageView(context)
 		val title = TextView(context)
+		val kind = TextView(context)
 		val badge = TextView(context)
 		val rating = TextView(context)
+		private fun tag() = GradientDrawable().apply {
+			setColor(0xdd171717.toInt())
+			cornerRadius = dp(4).toFloat()
+		}
 		var posterPath: String? = null
 		var request: Disposable? = null
 
@@ -215,6 +239,7 @@ private class PosterPresenter(private val loader: ImageLoader, private val menu:
 			root.setOnFocusChangeListener { _, focused ->
 				root.setBackgroundColor(if (focused) Color.WHITE else Color.TRANSPARENT)
 				title.setTextColor(if (focused) Color.BLACK else Color.WHITE)
+				kind.setTextColor(if (focused) Color.DKGRAY else Color.LTGRAY)
 			}
 			root.setPadding(dp(2), dp(2), dp(2), dp(2))
 			poster.setBackgroundColor(Color.DKGRAY)
@@ -225,20 +250,23 @@ private class PosterPresenter(private val loader: ImageLoader, private val menu:
 			title.ellipsize = TextUtils.TruncateAt.END
 			title.gravity = Gravity.CENTER
 			root.addView(title)
-			badge.textSize = 11f
+			kind.setTextColor(Color.LTGRAY)
+			kind.textSize = 11f
+			kind.setSingleLine()
+			kind.gravity = Gravity.CENTER
+			root.addView(kind, FrameLayout.LayoutParams(dp(100), dp(18)).apply { topMargin = dp(171) })
+			badge.setText(R.string.rec_owned)
+			badge.textSize = 10f
 			badge.setTextColor(Color.WHITE)
-			badge.setBackgroundColor(0xdd171717.toInt())
 			badge.setPadding(dp(4), dp(3), dp(4), dp(3))
+			badge.background = tag()
 			root.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
 			rating.textSize = 10f
 			rating.maxLines = 1
 			rating.gravity = Gravity.CENTER
 			rating.setTextColor(Color.WHITE)
 			rating.setPadding(dp(3), dp(3), dp(3), dp(3))
-			rating.background = GradientDrawable().apply {
-				setColor(0xdd171717.toInt())
-				cornerRadius = dp(4).toFloat()
-			}
+			rating.background = tag()
 			root.addView(rating, FrameLayout.LayoutParams(dp(42), -2, Gravity.TOP or Gravity.LEFT))
 		}
 	}
@@ -265,18 +293,15 @@ private class PosterPresenter(private val loader: ImageLoader, private val menu:
 			})
 			title.text = data?.title ?: card.message
 			title.maxLines = if (data == null) 5 else 1
-			title.layoutParams = FrameLayout.LayoutParams(dp(if (data == null) 210 else 100), dp(if (data == null) 174 else 24)).apply {
+			title.layoutParams = FrameLayout.LayoutParams(dp(if (data == null) 210 else 100), dp(if (data == null) 189 else 21)).apply {
 				topMargin = if (data == null) 0 else dp(150)
 			}
+			kind.isVisible = data != null
+			kind.text = data?.kind
 			rating.isVisible = card.rating != null
 			rating.text = card.rating?.let { "★ $it" }
-			badge.layoutParams = (badge.layoutParams as FrameLayout.LayoutParams).apply {
-				gravity = Gravity.TOP or (if (card.rating == null) Gravity.END else Gravity.RIGHT)
-			}
-			badge.maxWidth = dp(if (card.rating == null) 100 else 56)
-			badge.text = status
-			badge.isVisible = card.match != null
-			root.contentDescription = card.message ?: listOfNotNull(data?.title, data?.year, status,
+			badge.isVisible = card.match?.id != null
+			root.contentDescription = card.message ?: listOfNotNull(data?.title, data?.kind, status,
 				card.rating?.let { context.getString(R.string.rating_imdb, it) }, data?.because).joinToString(", ")
 			poster.isVisible = data != null
 			if (posterPath != null && posterPath == data?.poster) return

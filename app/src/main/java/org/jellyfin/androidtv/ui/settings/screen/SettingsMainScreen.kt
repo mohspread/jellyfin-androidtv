@@ -45,6 +45,15 @@ fun SettingsMainScreen() {
 			)
 		}
 
+		item {
+			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
+				headingContent = { Text(stringResource(R.string.recommendation_settings)) },
+				onClick = { router.push(Routes.RECOMMENDATIONS) },
+				modifier = Modifier.focusKey(Routes.RECOMMENDATIONS),
+			)
+		}
+
 		// TODO: Temporarily added to root - should be accessed via customization screen instead
 		item {
 			ListButton(

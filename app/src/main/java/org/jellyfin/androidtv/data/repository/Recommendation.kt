@@ -19,6 +19,7 @@ internal data class Recommendation(
 	val language: String? = null,
 	val reasons: List<String> = emptyList(),
 ) {
+	val kind get() = listOfNotNull(if (series) "Series" else "Movie", year).joinToString(" · ")
 	val because get() = if (reasons.isEmpty()) null else "Because you liked " + reasons.joinToString(" and ")
 }
 

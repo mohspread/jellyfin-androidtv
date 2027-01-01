@@ -3,10 +3,6 @@ package org.jellyfin.androidtv.ui.settings.screen.home
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
-import org.jellyfin.androidtv.ui.base.form.Checkbox
-import org.jellyfin.androidtv.data.repository.RecommendationRepository
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.jellyfin.androidtv.R
@@ -25,7 +21,6 @@ import org.koin.compose.koinInject
 @Composable
 fun SettingsHomeScreen() {
 	val router = LocalRouter.current
-	val recommendations = koinInject<RecommendationRepository>()
 	val userPreferences = koinInject<UserPreferences>()
 	val userSettingPreferences = koinInject<UserSettingPreferences>()
 
@@ -34,53 +29,6 @@ fun SettingsHomeScreen() {
 			ListSection(
 				overlineContent = { Text(stringResource(R.string.pref_customization).uppercase()) },
 				headingContent = { Text(stringResource(R.string.home_prefs)) },
-			)
-		}
-
-		item {
-			var enabled by rememberPreference(userPreferences, UserPreferences.showRecommendations)
-			ListButton(
-				headingContent = { Text(stringResource(R.string.show_recommendations)) },
-				trailingContent = { Checkbox(checked = enabled) },
-				onClick = { enabled = !enabled },
-				modifier = Modifier.focusKey("show_recommendations"),
-			)
-		}
-		item {
-			ListButton(headingContent = { Text("Trakt") }, onClick = { router.push(Routes.TRAKT) }, modifier = Modifier.focusKey(Routes.TRAKT))
-		}
-		item {
-			val configured by produceState(false) { value = recommendations.configured() }
-			ListButton(
-				headingContent = { Text(stringResource(R.string.tmdb_key)) },
-				captionContent = { Text(stringResource(if (configured) R.string.tmdb_set else R.string.tmdb_unset)) },
-				onClick = { router.push(Routes.TMDB) },
-				modifier = Modifier.focusKey(Routes.TMDB),
-			)
-		}
-		item {
-			val configured by produceState(false) { value = recommendations.configured(omdb = true) }
-			ListButton(
-				headingContent = { Text(stringResource(R.string.omdb_key)) },
-				captionContent = { Text(stringResource(if (configured) R.string.tmdb_set else R.string.tmdb_unset)) },
-				onClick = { router.push(Routes.OMDB) },
-				modifier = Modifier.focusKey(Routes.OMDB),
-			)
-		}
-
-		item {
-			ListButton(
-				headingContent = { Text(stringResource(R.string.radarr)) },
-				onClick = { router.push(Routes.RADARR) },
-				modifier = Modifier.focusKey(Routes.RADARR),
-			)
-		}
-
-		item {
-			ListButton(
-				headingContent = { Text(stringResource(R.string.sonarr)) },
-				onClick = { router.push(Routes.SONARR) },
-				modifier = Modifier.focusKey(Routes.SONARR),
 			)
 		}
 

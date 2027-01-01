@@ -105,16 +105,17 @@ class RecommendationDetailsFragment : Fragment() {
 			) {
 				AsyncImage(Modifier.size(180.dp, 270.dp).background(Color.DarkGray), item.poster?.let { "https://image.tmdb.org/t/p/w342$it" })
 				Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-					Text(listOfNotNull(item.title, item.year).joinToString("  "), fontSize = 26.sp, maxLines = 2)
-					item.imdb?.let { id ->
-						val ratings by remember(id) { repository.ratings(listOf(id)) }.collectAsState(emptyMap())
-						val values = ratings[id]
-						val critics = values?.tomatoes?.removeSuffix("%")?.toFloatOrNull()
-						if (values?.imdb != null || critics != null) Row(
-							Modifier.height(22.dp),
-							horizontalArrangement = Arrangement.spacedBy(16.dp),
-							verticalAlignment = Alignment.CenterVertically,
-						) {
+					Text(item.title, fontSize = 26.sp, maxLines = 2)
+					Row(
+						Modifier.height(22.dp),
+						horizontalArrangement = Arrangement.spacedBy(16.dp),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text(item.kind, color = Color.White, maxLines = 1)
+						item.imdb?.let { id ->
+							val ratings by remember(id) { repository.ratings(listOf(id)) }.collectAsState(emptyMap())
+							val values = ratings[id]
+							val critics = values?.tomatoes?.removeSuffix("%")?.toFloatOrNull()
 							values?.imdb?.let { Text(stringResource(R.string.rating_imdb, it), color = Color.White, maxLines = 1) }
 							critics?.let { InfoRowCriticRating(it / 100f) }
 						}

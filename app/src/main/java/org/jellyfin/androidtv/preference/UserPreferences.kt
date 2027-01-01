@@ -23,6 +23,7 @@ import org.jellyfin.androidtv.preference.constant.WatchedIndicatorBehavior
 import org.jellyfin.androidtv.preference.constant.ZoomMode
 import org.jellyfin.androidtv.ui.playback.segment.MediaSegmentAction
 import org.jellyfin.androidtv.ui.playback.segment.toMediaSegmentActionsString
+import org.jellyfin.preference.Preference
 import org.jellyfin.preference.booleanPreference
 import org.jellyfin.preference.enumPreference
 import org.jellyfin.preference.floatPreference
@@ -43,12 +44,15 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 	sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
 ) {
 	// The settings dialog can change this while the home fragment remains started.
-	internal val recommendationsEnabled = callbackFlow {
+	internal val recommendationsEnabled = changes(showRecommendations)
+	internal val recommendationsSeparate = changes(separateRecommendations)
+
+	private fun changes(preference: Preference<Boolean>) = callbackFlow {
 		val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-			if (key == null || key == showRecommendations.key) trySend(get(showRecommendations))
+			if (key == null || key == preference.key) trySend(get(preference))
 		}
 		sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
-		trySend(get(showRecommendations))
+		trySend(get(preference))
 		awaitClose { sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
 	}.distinctUntilChanged()
 
@@ -76,6 +80,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		var mediaQueuingEnabled = booleanPreference("pref_enable_tv_queuing", true)
 
 		var showRecommendations = booleanPreference("show_recommendations", true)
+		var separateRecommendations = booleanPreference("separate_recommendations", false)
 		var traktRatingPromptEnabled = booleanPreference("trakt_rating_prompt_enabled", true)
 
 		/**
