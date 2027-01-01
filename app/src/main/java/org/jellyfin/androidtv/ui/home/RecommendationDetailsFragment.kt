@@ -32,6 +32,7 @@ import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
 import org.jellyfin.androidtv.ui.composable.AsyncImage
+import org.jellyfin.androidtv.ui.browsing.composable.inforow.InfoRowCriticRating
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.koin.android.ext.android.inject
 
@@ -108,13 +109,17 @@ class RecommendationDetailsFragment : Fragment() {
 					item.imdb?.let { id ->
 						val ratings by remember(id) { repository.ratings(listOf(id)) }.collectAsState(emptyMap())
 						val values = ratings[id]
-						val line = listOfNotNull(
-							values?.imdb?.let { stringResource(R.string.rating_imdb, it) },
-							values?.tomatoes?.let { stringResource(R.string.rating_tomatoes, it) },
-						).joinToString("    ")
-						if (line.isNotEmpty()) Text(line, color = Color.White, maxLines = 1)
+						val critics = values?.tomatoes?.removeSuffix("%")?.toFloatOrNull()
+						if (values?.imdb != null || critics != null) Row(
+							Modifier.height(22.dp),
+							horizontalArrangement = Arrangement.spacedBy(16.dp),
+							verticalAlignment = Alignment.CenterVertically,
+						) {
+							values?.imdb?.let { Text(stringResource(R.string.rating_imdb, it), color = Color.White, maxLines = 1) }
+							critics?.let { InfoRowCriticRating(it / 100f) }
+						}
 					}
-					if (item.reasons.isNotEmpty()) Text("Because you liked " + item.reasons.joinToString(" and "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+					item.because?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 					if (missing) Text(stringResource(R.string.rec_missing), Modifier.background(Color.DarkGray).padding(6.dp))
 					item.overview?.let { Text(it, Modifier.weight(1f, fill = false), maxLines = 6, overflow = TextOverflow.Ellipsis) }
 					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -13,6 +13,16 @@ class TraktRatingRepositoryTests : FunSpec({
 		interpretRating(404, null) shouldBe RatingResult.PLUGIN_MISSING
 	}
 
+	test("a series is saved unless the plugin reports it as not found") {
+		// The plugin only returns movie and episode counts.
+		val saved = """{"added":{"movies":0,"episodes":0},"deleted":null,"updated":null,"not_found":{"movies":[],"shows":[]}}"""
+		interpretRating(200, saved, series = true) shouldBe RatingResult.SUCCESS
+		interpretRating(200, saved) shouldBe RatingResult.FAILURE
+		interpretRating(200, """{"added":{"movies":0},"not_found":{"shows":[{"title":"FROM"}]}}""", series = true) shouldBe RatingResult.FAILURE
+		for (body in listOf("{}", "{broken", """{"added":null}""")) interpretRating(200, body, series = true) shouldBe RatingResult.FAILURE
+		interpretRating(500, saved, series = true) shouldBe RatingResult.FAILURE
+	}
+
 	test("no content indicates no linked account or matching movie") {
 		interpretRating(204, null) shouldBe RatingResult.ACCOUNT_NOT_LINKED
 		for (body in listOf(null, "", "  ", " null ")) {

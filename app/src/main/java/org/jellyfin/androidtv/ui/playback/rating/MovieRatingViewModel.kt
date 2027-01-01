@@ -25,6 +25,7 @@ import org.jellyfin.androidtv.util.sdk.getDisplayName
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ImageType
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
@@ -97,7 +98,7 @@ class MovieRatingViewModel(
 		viewModelScope.launch {
 			val result = when {
 				owner == null || !recommendations.active(owner) -> RatingResult.FAILURE
-				item.movie != null -> ratings.rate(item.movie.id, rating)
+				item.movie != null -> ratings.rate(item.movie.id, rating, item.movie.type == BaseItemKind.SERIES)
 				else -> recommendations.sync(owner, checkNotNull(external), rating)
 			}
 			if (current.value.finished) return@launch

@@ -11,15 +11,20 @@ import androidx.leanback.widget.HorizontalGridView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.leanback.widget.HeaderItem
 import androidx.leanback.widget.ListRow
+import androidx.leanback.widget.ObjectAdapter
+import androidx.leanback.widget.OnChildViewHolderSelectedListener
 import androidx.leanback.widget.Presenter
 import androidx.leanback.widget.Row
+import androidx.leanback.widget.RowPresenter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.RecyclerView
 import coil3.ImageLoader
 import coil3.request.Disposable
 import coil3.request.ImageRequest
@@ -37,6 +42,7 @@ import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.presentation.CardPresenter
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
+import org.jellyfin.androidtv.ui.presentation.PositionableListRowPresenter
 import kotlin.math.roundToInt
 
 private data class Card(val item: Recommendation?, val match: Match?, val message: String? = null, val rating: String? = null)
@@ -54,7 +60,7 @@ internal class RecommendationsHomeFragmentRow(
 	private var owner: Session? = null
 
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
-		val row = ListRow(HeaderItem(context.getString(R.string.recommendations)), cards)
+		val row = RecommendationsRow(HeaderItem(context.getString(R.string.recommendations)), cards)
 		fun update(items: List<Card>) {
 			if (items.isEmpty()) rowsAdapter.remove(row)
 			cards.replaceAll(items, areItemsTheSame = { a, b ->
@@ -128,6 +134,67 @@ internal class RecommendationsHomeFragmentRow(
 		if (!repository.active(session) || !cards.contains(card)) return
 		navigation.navigate(card.match?.id?.let(Destinations::itemDetails)
 			?: Destinations.recommendation(session.serverId, session.userId, item.series, item.tmdb, card.match != null))
+	}
+}
+
+internal class RecommendationsRow(header: HeaderItem, cards: ObjectAdapter) : ListRow(header, cards)
+
+/** Shows why the selected title was picked below the row. The line always takes up space, so other rows never move. */
+internal class RecommendationsRowPresenter : PositionableListRowPresenter() {
+	private class Reason(val holder: ViewHolder, val view: TextView) : OnChildViewHolderSelectedListener() {
+		var cards: ObjectAdapter? = null
+		val observer = object : ObjectAdapter.DataObserver() {
+			// Wait for the grid to apply the change, which can move the selection.
+			override fun onChanged() {
+				view.post(::update)
+			}
+		}
+
+		override fun onChildViewHolderSelected(parent: RecyclerView, child: RecyclerView.ViewHolder?, position: Int, subposition: Int) = update()
+
+		fun update() {
+			val position = holder.gridView.selectedPosition
+			val card = cards?.takeIf { position in 0 until it.size() }?.get(position) as? Card
+			view.text = card?.item?.because
+			view.visibility = if (holder.isSelected) View.VISIBLE else View.INVISIBLE
+		}
+	}
+
+	override fun createRowViewHolder(parent: ViewGroup): RowPresenter.ViewHolder {
+		val holder = super.createRowViewHolder(parent) as ViewHolder
+		val view = TextView(parent.context).apply {
+			setTextColor(Color.WHITE)
+			textSize = 14f
+			setSingleLine()
+			ellipsize = TextUtils.TruncateAt.END
+			setPadding(holder.gridView.paddingLeft, 0, holder.gridView.paddingRight, (12 * resources.displayMetrics.density).roundToInt())
+		}
+		(holder.view as ViewGroup).addView(view, LinearLayout.LayoutParams(-1, -2))
+		val reason = Reason(holder, view)
+		holder.view.tag = reason
+		holder.gridView.addOnChildViewHolderSelectedListener(reason)
+		return holder
+	}
+
+	override fun onBindRowViewHolder(holder: RowPresenter.ViewHolder, item: Any) {
+		super.onBindRowViewHolder(holder, item)
+		with(holder.view.tag as Reason) {
+			cards = (item as ListRow).adapter.also { it.registerObserver(observer) }
+			update()
+		}
+	}
+
+	override fun onUnbindRowViewHolder(holder: RowPresenter.ViewHolder) {
+		with(holder.view.tag as Reason) {
+			cards?.unregisterObserver(observer)
+			cards = null
+		}
+		super.onUnbindRowViewHolder(holder)
+	}
+
+	override fun onRowViewSelected(holder: RowPresenter.ViewHolder, selected: Boolean) {
+		super.onRowViewSelected(holder, selected)
+		(holder.view.tag as Reason).update()
 	}
 }
 
@@ -210,7 +277,7 @@ private class PosterPresenter(private val loader: ImageLoader, private val menu:
 			badge.text = status
 			badge.isVisible = card.match != null
 			root.contentDescription = card.message ?: listOfNotNull(data?.title, data?.year, status,
-				card.rating?.let { context.getString(R.string.rating_imdb, it) }).joinToString(", ")
+				card.rating?.let { context.getString(R.string.rating_imdb, it) }, data?.because).joinToString(", ")
 			poster.isVisible = data != null
 			if (posterPath != null && posterPath == data?.poster) return
 			posterPath = data?.poster

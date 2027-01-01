@@ -18,7 +18,9 @@ internal data class Recommendation(
 	val trailer: String? = null,
 	val language: String? = null,
 	val reasons: List<String> = emptyList(),
-)
+) {
+	val because get() = if (reasons.isEmpty()) null else "Because you liked " + reasons.joinToString(" and ")
+}
 
 internal enum class Problem { KEY, PLUGIN, LINK, FAILURE, LIMITED }
 internal data class ResultList(val items: List<Recommendation> = emptyList(), val problem: Problem? = null)

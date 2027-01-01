@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -16,7 +17,7 @@ import java.util.UUID
 enum class RatingResult { SUCCESS, PLUGIN_MISSING, ACCOUNT_NOT_LINKED, FAILURE }
 
 interface TraktRatingRepository {
-	suspend fun rate(itemId: UUID, rating: Int): RatingResult
+	suspend fun rate(itemId: UUID, rating: Int, series: Boolean = false): RatingResult
 }
 
 class TraktRatingRepositoryImpl(
@@ -24,7 +25,7 @@ class TraktRatingRepositoryImpl(
 	private val sessions: SessionRepository,
 	private val recommendations: RecommendationRepository,
 ) : TraktRatingRepository {
-	override suspend fun rate(itemId: UUID, rating: Int): RatingResult {
+	override suspend fun rate(itemId: UUID, rating: Int, series: Boolean): RatingResult {
 		if (rating !in 1..10) return RatingResult.FAILURE
 		val userId = sessions.currentSession.value?.userId ?: return RatingResult.FAILURE
 		return try {
@@ -35,7 +36,7 @@ class TraktRatingRepositoryImpl(
 					pathParameters = mapOf("userId" to userId, "itemId" to itemId),
 					queryParameters = mapOf("rating" to rating),
 				)
-				interpretRating(response.status, response.body.decodeToString()).also { if (it == RatingResult.SUCCESS) recommendations.refreshNow() }
+				interpretRating(response.status, response.body.decodeToString(), series).also { if (it == RatingResult.SUCCESS) recommendations.refreshNow() }
 			}
 		} catch (e: CancellationException) {
 			throw e
@@ -47,7 +48,7 @@ class TraktRatingRepositoryImpl(
 	}
 }
 
-internal fun interpretRating(status: Int, body: String?): RatingResult = when {
+internal fun interpretRating(status: Int, body: String?, series: Boolean = false): RatingResult = when {
 	status == 404 -> RatingResult.PLUGIN_MISSING
 	status !in 200..299 -> RatingResult.FAILURE
 	status == 204 || body.isNullOrBlank() || body.trim() == "null" -> RatingResult.ACCOUNT_NOT_LINKED
@@ -58,7 +59,9 @@ internal fun interpretRating(status: Int, body: String?): RatingResult = when {
 			val count = added?.get(type) as? JsonPrimitive
 			count != null && !count.isString && (count.intOrNull ?: 0) >= 1
 		}
-		if (accepted) RatingResult.SUCCESS
+		// The server plugin drops the number of shows from Trakt's reply, but still lists shows Trakt could not find.
+		val unmatched = ((root?.get("not_found") as? JsonObject)?.get("shows") as? JsonArray).orEmpty()
+		if (accepted || (series && added != null && unmatched.isEmpty())) RatingResult.SUCCESS
 		else RatingResult.FAILURE
 	} catch (_: IllegalArgumentException) {
 		RatingResult.FAILURE
