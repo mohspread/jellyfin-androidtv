@@ -249,7 +249,8 @@ class RecommendationRepository(
 		val now = System.currentTimeMillis()
 		if (cache != null) {
 			emit(ResultList(cache.items))
-			if (cache.fresh(now)) return@flow
+			// Lists saved by older versions have no genres. Load them once.
+			if (cache.fresh(now) && cache.items.none { it.genres == null }) return@flow
 		}
 		val previous = lastAttempt
 		if (previous?.name == name && now - previous.time in 0L..300_000L) {

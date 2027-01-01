@@ -25,7 +25,7 @@ fun InfoRowCommunityRating(communityRating: Float) {
 	}
 }
 
-private const val CRITIC_RATING_FRESH = 0.6f
+internal const val CRITIC_RATING_FRESH = 0.6f
 
 /**
  * A critic rating item in the [BaseItemInfoRow].

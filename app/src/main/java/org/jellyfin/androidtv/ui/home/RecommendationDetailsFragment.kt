@@ -3,20 +3,16 @@ package org.jellyfin.androidtv.ui.home
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.compose.content
@@ -31,8 +27,6 @@ import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
-import org.jellyfin.androidtv.ui.composable.AsyncImage
-import org.jellyfin.androidtv.ui.browsing.composable.inforow.InfoRowCriticRating
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.koin.android.ext.android.inject
 
@@ -88,65 +82,35 @@ class RecommendationDetailsFragment : Fragment() {
 			}
 			LaunchedEffect(first) { first.requestFocus() }
 		}
-		Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent {
-			val key = it.nativeKeyEvent
-			if (key.keyCode != android.view.KeyEvent.KEYCODE_MENU) false else {
-				if (key.action == android.view.KeyEvent.ACTION_UP) actions.menu()
-				true
-			}
-		}, contentAlignment = Alignment.Center) {
-			item.backdrop?.let {
-				AsyncImage(Modifier.fillMaxSize(), "https://image.tmdb.org/t/p/w1280$it", scaleType = ImageView.ScaleType.CENTER_CROP)
-			}
-			Row(
-				Modifier.fillMaxSize().background(Color.Black.copy(alpha = .7f)).padding(48.dp),
-				horizontalArrangement = Arrangement.spacedBy(32.dp),
-				verticalAlignment = Alignment.CenterVertically,
-			) {
-				AsyncImage(Modifier.size(180.dp, 270.dp).background(Color.DarkGray), item.poster?.let { "https://image.tmdb.org/t/p/w342$it" })
-				Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-					Text(item.title, fontSize = 26.sp, maxLines = 2)
-					Row(
-						Modifier.height(22.dp),
-						horizontalArrangement = Arrangement.spacedBy(16.dp),
-						verticalAlignment = Alignment.CenterVertically,
-					) {
-						Text(item.kind, color = Color.White, maxLines = 1)
-						item.imdb?.let { id ->
-							val ratings by remember(id) { repository.ratings(listOf(id)) }.collectAsState(emptyMap())
-							val values = ratings[id]
-							val critics = values?.tomatoes?.removeSuffix("%")?.toFloatOrNull()
-							values?.imdb?.let { Text(stringResource(R.string.rating_imdb, it), color = Color.White, maxLines = 1) }
-							critics?.let { InfoRowCriticRating(it / 100f) }
-						}
-					}
-					item.because?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-					if (missing) Text(stringResource(R.string.rec_missing), Modifier.background(Color.DarkGray).padding(6.dp))
-					item.overview?.let { Text(it, Modifier.weight(1f, fill = false), maxLines = 6, overflow = TextOverflow.Ellipsis) }
-					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-						item.trailer?.let { id ->
-							Button(onClick = { StreamTrailerActivity.open(requireContext(), id) }, modifier = Modifier.focusRequester(focus)) {
-								Text(stringResource(R.string.lbl_trailer))
-							}
-						}
-						Button(onClick = { navigation.goBack() }, modifier = if (item.trailer == null) Modifier.focusRequester(focus) else Modifier) {
-							Text(stringResource(R.string.rec_back))
-						}
-						if (missing) {
-							Button(enabled = !adding && !done, onClick = {
-								if (item.series) choosing = true else add(null)
-							}) {
-								Text(stringResource(if (adding) R.string.radarr_adding else R.string.radarr_add))
-							}
-						}
-					}
-					Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-						Button(onClick = { actions.choose(true) }) { Text("Mark as watched") }
-						Button(onClick = { actions.choose(false) }) { Text("Not interested") }
-					}
-					if (status != 0 && !adding) Text(stringResource(store.message(status)))
+		val ratings by remember(item.imdb) { repository.ratings(listOfNotNull(item.imdb)) }.collectAsState(emptyMap())
+		RecommendationPage(
+			item = item,
+			rating = ratings[item.imdb],
+			message = if (status != 0 && !adding) stringResource(store.message(status)) else null,
+			modifier = Modifier.onPreviewKeyEvent {
+				val key = it.nativeKeyEvent
+				if (key.keyCode != android.view.KeyEvent.KEYCODE_MENU) false else {
+					if (key.action == android.view.KeyEvent.ACTION_UP) actions.menu()
+					true
+				}
+			},
+		) {
+			item.trailer?.let { id ->
+				PageButton(R.drawable.ic_play, stringResource(R.string.lbl_trailer).trim(), Modifier.focusRequester(focus)) {
+					StreamTrailerActivity.open(requireContext(), id)
 				}
 			}
+			if (missing) PageButton(
+				if (done) R.drawable.ic_check else R.drawable.ic_add,
+				stringResource(if (adding) R.string.radarr_adding else R.string.radarr_add),
+			) {
+				// The button stays enabled so that it keeps the focus.
+				if (!adding && !done) {
+					if (item.series) choosing = true else add(null)
+				}
+			}
+			PageButton(R.drawable.ic_watch, "Watched", if (item.trailer == null) Modifier.focusRequester(focus) else Modifier) { actions.choose(true) }
+			PageButton(R.drawable.ic_block, "Not interested") { actions.choose(false) }
 		}
 		LaunchedEffect(focus) { focus.requestFocus() }
 	}

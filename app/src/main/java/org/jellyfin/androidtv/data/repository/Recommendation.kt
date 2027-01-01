@@ -18,8 +18,24 @@ internal data class Recommendation(
 	val trailer: String? = null,
 	val language: String? = null,
 	val reasons: List<String> = emptyList(),
+	/** Minutes for a movie, episodes for a series. */
+	val length: Int? = null,
+	/** Null until TMDB details were loaded. */
+	val genres: List<String>? = null,
 ) {
 	val kind get() = listOfNotNull(if (series) "Series" else "Movie", year).joinToString(" · ")
+	val facts get() = listOfNotNull(
+		year?.toString(),
+		length?.let {
+			when {
+				series -> if (it == 1) "1 episode" else "$it episodes"
+				it < 60 -> "${it}m"
+				it % 60 == 0 -> "${it / 60}h"
+				else -> "${it / 60}h ${it % 60}m"
+			}
+		},
+		genres?.takeIf { it.isNotEmpty() }?.joinToString(", "),
+	).joinToString("  ·  ")
 	val because get() = if (reasons.isEmpty()) null else "Because you liked " + reasons.joinToString(" and ")
 }
 
@@ -82,6 +98,8 @@ internal fun Recommendation.enrich(body: String): Recommendation {
 		backdrop = data.text("backdrop_path")?.takeIf(imagePath::matches),
 		overview = data.text("overview"),
 		trailer = trailer?.text("key"),
+		length = data.number(if (series) "number_of_episodes" else "runtime"),
+		genres = (data["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("name") }.take(3),
 	)
 }
 

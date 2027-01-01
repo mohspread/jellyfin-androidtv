@@ -12,6 +12,19 @@ class RecommendationTests : FunSpec({
 	val movie = Recommendation(false, 1, "Film", 2024, "tt1", 42)
 	val show = movie.copy(series = true)
 
+	test("read length and genres from TMDB") {
+		val list = """"genres":[{"id":1,"name":"Crime"},{"id":2},{"name":"Drama"},{"name":"War"},{"name":"Extra"}]"""
+		movie.enrich("""{"runtime":112,$list}""").facts shouldBe "2024  ·  1h 52m  ·  Crime, Drama, War"
+		movie.enrich("""{"runtime":120}""").facts shouldBe "2024  ·  2h"
+		movie.enrich("""{"runtime":45}""").facts shouldBe "2024  ·  45m"
+		show.enrich("""{"number_of_episodes":30,"runtime":5}""").facts shouldBe "2024  ·  30 episodes"
+		movie.enrich("""{"runtime":0,"genres":null}""").run {
+			facts shouldBe "2024"
+			genres shouldBe emptyList<String>()
+		}
+		movie.genres shouldBe null
+	}
+
 	test("label titles as movie or series, with or without a year") {
 		movie.kind shouldBe "Movie · 2024"
 		show.kind shouldBe "Series · 2024"
