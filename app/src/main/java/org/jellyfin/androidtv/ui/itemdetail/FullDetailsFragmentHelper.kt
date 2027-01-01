@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.model.DataRefreshService
+import org.jellyfin.androidtv.data.repository.TrailerSearch
 import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.ui.StreamTrailerActivity
@@ -154,9 +155,12 @@ fun FullDetailsFragment.togglePlayed() {
 
 fun FullDetailsFragment.playTrailers() {
 	val local = mBaseItem.id.takeIf { (mBaseItem.localTrailerCount ?: 0) > 0 }
-	val youtube = TrailerUtils.videoId(mBaseItem)
-	if (local != null || youtube != null) {
-		StreamTrailerActivity.open(requireContext(), youtube, local)
+	val youtube = TrailerUtils.videoIds(mBaseItem)
+	if (local != null || youtube.isNotEmpty()) {
+		// The name of a season or episode is not enough to find its trailer.
+		val search = mBaseItem.name?.takeIf { mBaseItem.type == BaseItemKind.MOVIE || mBaseItem.type == BaseItemKind.SERIES }
+			?.let { TrailerSearch(it, mBaseItem.productionYear, mBaseItem.type == BaseItemKind.SERIES) }
+		StreamTrailerActivity.open(requireContext(), youtube, search, local)
 		return
 	}
 	try {

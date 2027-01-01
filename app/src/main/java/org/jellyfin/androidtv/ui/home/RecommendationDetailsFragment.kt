@@ -22,6 +22,7 @@ import org.jellyfin.androidtv.data.repository.RadarrStore
 import org.jellyfin.androidtv.data.repository.Recommendation
 import org.jellyfin.androidtv.data.repository.RecommendationRepository
 import org.jellyfin.androidtv.data.repository.SeasonChoice
+import org.jellyfin.androidtv.data.repository.TrailerSearch
 import org.jellyfin.androidtv.ui.StreamTrailerActivity
 import org.jellyfin.androidtv.ui.base.JellyfinTheme
 import org.jellyfin.androidtv.ui.base.ProvideTextStyle
@@ -97,7 +98,7 @@ class RecommendationDetailsFragment : Fragment() {
 		) {
 			item.trailer?.let { id ->
 				PageButton(R.drawable.ic_play, stringResource(R.string.lbl_trailer).trim(), Modifier.focusRequester(focus)) {
-					StreamTrailerActivity.open(requireContext(), id)
+					StreamTrailerActivity.open(requireContext(), listOf(id) + item.otherTrailers, TrailerSearch(item.title, item.year, item.series))
 				}
 			}
 			if (missing) PageButton(

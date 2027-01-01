@@ -12,6 +12,17 @@ class RecommendationTests : FunSpec({
 	val movie = Recommendation(false, 1, "Film", 2024, "tt1", 42)
 	val show = movie.copy(series = true)
 
+	test("keep other trailers, official ones first") {
+		fun video(key: String, type: String, official: Boolean) = """{"site":"YouTube","key":"$key","type":"$type","official":$official}"""
+		val videos = listOf(video("teaser00000", "Teaser", true), video("plain000000", "Trailer", false), video("official000", "Trailer", true),
+			video("clip0000000", "Clip", true), video("plain111111", "Trailer", false))
+		movie.enrich("""{"videos":{"results":$videos}}""").run {
+			trailer shouldBe "official000"
+			otherTrailers shouldBe listOf("plain000000", "plain111111")
+		}
+		movie.enrich("{}").run { trailer to otherTrailers } shouldBe (null to emptyList<String>())
+	}
+
 	test("read length and genres from TMDB") {
 		val list = """"genres":[{"id":1,"name":"Crime"},{"id":2},{"name":"Drama"},{"name":"War"},{"name":"Extra"}]"""
 		movie.enrich("""{"runtime":112,$list}""").facts shouldBe "2024  ·  1h 52m  ·  Crime, Drama, War"

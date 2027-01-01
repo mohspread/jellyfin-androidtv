@@ -27,7 +27,7 @@ object TrailerUtils {
 		return id?.takeIf { it.matches(youtubeId) }
 	}
 
-	internal fun videoId(item: BaseItemDto) = item.remoteTrailers.orEmpty().firstNotNullOfOrNull { it.url?.let(::videoId) }
+	internal fun videoIds(item: BaseItemDto) = item.remoteTrailers.orEmpty().mapNotNull { it.url?.let(::videoId) }.distinct()
 
 	@JvmStatic
 	fun getExternalTrailerIntent(src: String): Intent {
@@ -56,7 +56,7 @@ object TrailerUtils {
 		if (item.localTrailerCount != null && item.localTrailerCount!! > 0) return true
 
 		// External trailer
-		if (videoId(item) != null || getExternalTrailerIntent(context, item) != null) return true
+		if (videoIds(item).isNotEmpty() || getExternalTrailerIntent(context, item) != null) return true
 
 		// No trailer found
 		return false

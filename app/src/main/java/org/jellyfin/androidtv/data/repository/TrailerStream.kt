@@ -12,15 +12,47 @@ import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
-internal enum class TrailerSource { LOCAL, PLUGIN, EMBED, EXTERNAL }
+internal enum class TrailerSource { LOCAL, PLUGIN, YOUTUBE, NONE }
 
 internal fun trailerOrder(local: Boolean, youtube: Boolean) = buildList {
 	if (local) add(TrailerSource.LOCAL)
 	if (youtube) {
 		add(TrailerSource.PLUGIN)
-		add(TrailerSource.EMBED)
+		add(TrailerSource.YOUTUBE)
 	}
-	add(TrailerSource.EXTERNAL)
+	add(TrailerSource.NONE)
+}
+
+/** What to look for when no known copy of a trailer can be played. */
+internal data class TrailerSearch(val name: String, val year: Int?, val series: Boolean)
+
+/** Only these statuses concern a single video. Everything else would fail for another copy too. */
+internal fun anotherCopyMayWork(error: Exception) = error is InvalidStatusException && error.status in listOf(422, 502)
+
+/**
+ * Play the known [ids] and then the results of [search], until [play] returns true.
+ * Errors that [anotherCopyMayWork] rejects end the search.
+ */
+internal suspend fun playFirstCopy(
+	ids: List<String>,
+	timeLeft: () -> Boolean,
+	search: suspend () -> List<String>,
+	play: suspend (String) -> Boolean,
+): Boolean {
+	val tried = mutableSetOf<String>()
+	suspend fun any(copies: List<String>): Boolean {
+		for (id in copies.filter { it.matches(youtubeId) && it !in tried }.distinct().take(3)) {
+			if (tried.isNotEmpty() && !timeLeft()) return false
+			tried.add(id)
+			try {
+				if (play(id)) return true
+			} catch (e: InvalidStatusException) {
+				if (!anotherCopyMayWork(e)) throw e
+			}
+		}
+		return false
+	}
+	return any(ids) || (timeLeft() && any(search()))
 }
 
 @Serializable
@@ -70,20 +102,26 @@ internal fun trailerHttp(base: HttpUrl, token: String) = OkHttpClient.Builder()
 		chain.proceed(request.newBuilder().header("Authorization", authorization).build())
 	}.build()
 
-// Only a 404 on the metadata endpoint indicates a missing plugin.
-internal suspend fun ApiClient.fetchTrailer(id: String, height: Int, codecs: String): TrailerStream? {
+internal suspend fun ApiClient.fetchTrailer(id: String, height: Int, codecs: String): TrailerStream {
 	require(id.matches(youtubeId) && height > 0 && codecs.isNotBlank())
-	val response = try {
-		request(
-			method = HttpMethod.GET,
-			pathTemplate = "/TrailerStream/$id",
-			queryParameters = mapOf("maxHeight" to height, "codecs" to codecs),
-		)
-	} catch (e: InvalidStatusException) {
-		if (e.status == 404) return null
-		throw e
-	}
-	if (response.status == 404) return null
-	require(response.status in 200..299)
+	val response = request(
+		method = HttpMethod.GET,
+		pathTemplate = "/TrailerStream/$id",
+		queryParameters = mapOf("maxHeight" to height, "codecs" to codecs),
+	)
+	if (response.status !in 200..299) throw InvalidStatusException(response.status)
 	return parseTrailer(response.body.decodeToString())
+}
+
+@Serializable
+private data class TrailerCopies(val ids: List<String>)
+
+internal suspend fun ApiClient.findTrailers(search: TrailerSearch): List<String> {
+	val response = request(
+		method = HttpMethod.GET,
+		pathTemplate = "/TrailerStream/search",
+		queryParameters = mapOf("name" to search.name.take(200), "year" to search.year, "series" to search.series),
+	)
+	if (response.status !in 200..299) throw InvalidStatusException(response.status)
+	return trailerJson.decodeFromString<TrailerCopies>(response.body.decodeToString()).ids.filter { it.matches(youtubeId) }
 }

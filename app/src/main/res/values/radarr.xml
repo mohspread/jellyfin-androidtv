@@ -29,5 +29,6 @@
     <string name="sonarr_first">First season</string>
     <string name="sonarr_last">Latest season</string>
     <string name="sonarr_missing">Sonarr could not find a matching series.</string>
+    <string name="finding_trailer">Looking for another copy of this trailer…</string>
     <string name="getting_trailer">Getting trailer</string>
 </resources>

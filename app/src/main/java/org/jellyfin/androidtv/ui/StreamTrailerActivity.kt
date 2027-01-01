@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.media.MediaCodecList
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -20,13 +21,16 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 import kotlin.time.Duration.Companion.seconds
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.Session
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.store.AuthenticationStore
 import org.jellyfin.androidtv.data.repository.*
 import org.jellyfin.androidtv.util.profile.codec.MediaCodecQuery
+import org.jellyfin.androidtv.util.sdk.TrailerUtils
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
@@ -41,16 +45,22 @@ class StreamTrailerActivity : ComponentActivity() {
 			KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
 		)
 
-		fun open(context: Context, id: String?, localItem: UUID? = null) {
+		internal fun open(context: Context, ids: List<String>, search: TrailerSearch?, localItem: UUID? = null) {
 			context.startActivity(Intent(context, StreamTrailerActivity::class.java)
-				.putExtra("id", id).putExtra("local", localItem?.toString()))
+				.putExtra("ids", ids.toTypedArray()).putExtra("local", localItem?.toString())
+				.putExtra("name", search?.name).putExtra("year", search?.year ?: 0).putExtra("series", search?.series == true))
 		}
 	}
 
 	private val sessions by inject<SessionRepository>()
 	private val store by inject<AuthenticationStore>()
 	private val api by inject<ApiClient>()
-	private val id by lazy { intent.getStringExtra("id")?.takeIf { it.matches(youtubeId) } }
+	private val ids by lazy { intent.getStringArrayExtra("ids").orEmpty().filter { it.matches(youtubeId) } }
+	private val search by lazy {
+		intent.getStringExtra("name")?.takeIf { it.isNotBlank() }?.let { name ->
+			TrailerSearch(name, intent.getIntExtra("year", 0).takeIf { it > 0 }, intent.getBooleanExtra("series", false))
+		}
+	}
 	private val local by lazy { intent.getStringExtra("local")?.let(UUID::fromString) }
 	private lateinit var screen: PlayerView
 	private lateinit var loading: TextView
@@ -86,19 +96,20 @@ class StreamTrailerActivity : ComponentActivity() {
 		@Suppress("DEPRECATION")
 		val height = windowManager.defaultDisplay.supportedModes.maxOf { minOf(it.physicalWidth, it.physicalHeight) }
 		playback = lifecycleScope.launch {
-			for (source in trailerOrder(local != null, id != null)) {
+			for (source in trailerOrder(local != null, ids.isNotEmpty())) {
 				if (isFinishing || sessions.currentSession.value !== owner) return@launch finish()
 				when (source) {
-					TrailerSource.EMBED -> {
-						TrailerActivity.open(this@StreamTrailerActivity, requireNotNull(id))
+					TrailerSource.YOUTUBE -> {
+						openYoutube(ids.first())
 						return@launch finish()
 					}
-					TrailerSource.EXTERNAL -> {
+					TrailerSource.NONE -> {
 						Toast.makeText(this@StreamTrailerActivity, R.string.msg_video_playback_error, Toast.LENGTH_SHORT).show()
 						return@launch finish()
 					}
 					else -> try {
-						if (play(owner, source, height)) return@launch finish()
+						val played = if (source == TrailerSource.LOCAL) play(owner, null, height) else stream(owner, height)
+						if (played) return@launch finish()
 					} catch (e: CancellationException) {
 						throw e
 					} catch (_: Exception) {
@@ -109,6 +120,32 @@ class StreamTrailerActivity : ComponentActivity() {
 				}
 			}
 		}
+	}
+
+	private suspend fun stream(owner: Session, height: Int): Boolean {
+		val start = SystemClock.elapsedRealtime()
+		return playFirstCopy(
+			ids = ids,
+			timeLeft = { SystemClock.elapsedRealtime() - start < 45_000 && !isFinishing && sessions.currentSession.value === owner },
+			search = {
+				loading.setText(R.string.finding_trailer)
+				search?.let { withContext(Dispatchers.IO) { connect(owner).client.findTrailers(it) } }.orEmpty()
+			},
+		) { id ->
+			try {
+				play(owner, id, height)
+			} finally {
+				release()
+				loading.visibility = android.view.View.VISIBLE
+				loading.setText(R.string.finding_trailer)
+			}
+		}
+	}
+
+	private fun openYoutube(id: String) {
+		val intent = TrailerUtils.youtubeIntent(this, id)
+		// Without a YouTube app, its web player is the last resort.
+		if (intent == null || runCatching { startActivity(intent) }.isFailure) TrailerActivity.open(this, id)
 	}
 
 	// Hardware decoders only, because software decoding stutters at high resolutions.
@@ -122,7 +159,9 @@ class StreamTrailerActivity : ComponentActivity() {
 		return height to codecs.joinToString(",")
 	}
 
-	private suspend fun media(owner: Session, source: TrailerSource, height: Int): MediaSource? {
+	private class Connection(val base: HttpUrl, val http: OkHttpClient, val client: ApiClient)
+
+	private suspend fun connect(owner: Session): Connection {
 		// Pin both credentials and address to the same session, even if the shared API switches users.
 		val server = requireNotNull(store.getServer(owner.serverId))
 		require(server.users[owner.userId]?.accessToken == owner.accessToken)
@@ -136,24 +175,29 @@ class StreamTrailerActivity : ComponentActivity() {
 				followRedirects = false, requestTimeout = 30.seconds, socketTimeout = 30.seconds,
 			), factory,
 		)
+		return Connection(base, http, client)
+	}
+
+	// Plays the local trailer when there is no YouTube id.
+	private suspend fun media(owner: Session, id: String?, height: Int): MediaSource = with(connect(owner)) {
 		val progressive = ProgressiveMediaSource.Factory(OkHttpDataSource.Factory(http))
 		fun track(path: String) = progressive.createMediaSource(MediaItem.fromUri(trailerUrl(base, path).toString()))
-		if (source == TrailerSource.LOCAL) {
+		if (id == null) {
 			val trailer = client.userLibraryApi.getLocalTrailers(requireNotNull(local)).content.first()
 			return track("Videos/${trailer.id}/stream?static=true")
 		}
 		val (maxHeight, codecs) = formats(height)
-		val stream = client.fetchTrailer(requireNotNull(id), maxHeight, codecs) ?: return null
+		val stream = client.fetchTrailer(id, maxHeight, codecs)
 		val video = track(stream.video.path)
 		return stream.audio?.let { MergingMediaSource(video, track(it.path)) } ?: video
 	}
 
-	private suspend fun play(owner: Session, source: TrailerSource, height: Int): Boolean {
+	private suspend fun play(owner: Session, id: String?, height: Int): Boolean {
 		val started = CompletableDeferred<Boolean>()
 		val ended = CompletableDeferred<Boolean>()
 		loading.visibility = android.view.View.VISIBLE
-		val ready = withTimeoutOrNull(if (source == TrailerSource.PLUGIN) 40_000 else 20_000) {
-			val media = withContext(Dispatchers.IO) { media(owner, source, height) } ?: return@withTimeoutOrNull false
+		val ready = withTimeoutOrNull(if (id != null) 40_000 else 20_000) {
+			val media = withContext(Dispatchers.IO) { media(owner, id, height) }
 			if (sessions.currentSession.value !== owner) return@withTimeoutOrNull false
 			val exo = ExoPlayer.Builder(this@StreamTrailerActivity).build()
 			player = exo

@@ -16,6 +16,8 @@ internal data class Recommendation(
 	val backdrop: String? = null,
 	val overview: String? = null,
 	val trailer: String? = null,
+	/** Other trailers for the same title, used when [trailer] is blocked. */
+	val otherTrailers: List<String> = emptyList(),
 	val language: String? = null,
 	val reasons: List<String> = emptyList(),
 	/** Minutes for a movie, episodes for a series. */
@@ -79,16 +81,16 @@ private val imagePath = Regex("/[A-Za-z0-9_-]+\\.(jpg|png|webp)")
 internal fun Recommendation.enrich(body: String): Recommendation {
 	val data = Json.parseToJsonElement(body).jsonObject
 	val videos = (data["videos"] as? JsonObject)?.get("results") as? JsonArray
-	val trailer = videos?.filterIsInstance<JsonObject>()?.filter {
+	val trailers = videos?.filterIsInstance<JsonObject>()?.filter {
 		it.text("site") == "YouTube" && it.text("key")?.matches(youtubeId) == true &&
 			it.text("type") in listOf("Trailer", "Teaser")
-	}?.minByOrNull {
+	}?.sortedBy {
 		when {
 			it.text("type") == "Teaser" -> 2
 			it.text("official") == "true" -> 0
 			else -> 1
 		}
-	}
+	}.orEmpty().mapNotNull { it.text("key") }.distinct()
 	return copy(
 		language = language ?: data.text("original_language")?.lowercase(),
 		imdb = imdb?.takeIf(imdbId::matches) ?: (data["external_ids"] as? JsonObject)?.text("imdb_id")?.takeIf(imdbId::matches),
@@ -97,7 +99,8 @@ internal fun Recommendation.enrich(body: String): Recommendation {
 		poster = data.text("poster_path")?.takeIf(imagePath::matches),
 		backdrop = data.text("backdrop_path")?.takeIf(imagePath::matches),
 		overview = data.text("overview"),
-		trailer = trailer?.text("key"),
+		trailer = trailers.firstOrNull(),
+		otherTrailers = trailers.drop(1).take(2),
 		length = data.number(if (series) "number_of_episodes" else "runtime"),
 		genres = (data["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("name") }.take(3),
 	)
